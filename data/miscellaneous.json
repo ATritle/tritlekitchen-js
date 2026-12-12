@@ -2073,6 +2073,65 @@
       "glutenFree": true
     },
     {
+      "name": "Broccoli Salad",
+      "url": "recipes/broccoli-salad.html",
+      "glutenFree": false,
+      "ingredients": [
+        {
+          "amount": 2,
+          "unit": "each",
+          "item": "broccoli stalks"
+        },
+        {
+          "amount": 6,
+          "unit": "each",
+          "item": "bacon",
+          "note": "slices"
+        },
+        {
+          "amount": 1,
+          "unit": "cup",
+          "item": "green onions"
+        },
+        {
+          "amount": "1/2",
+          "unit": "cup",
+          "item": "cashews",
+          "note": "or unsalted peanuts"
+        },
+        {
+          "amount": "1/2",
+          "unit": "cup",
+          "item": "raisins"
+        },
+        {
+          "type": "section",
+          "text": "Dressing"
+        },
+        {
+          "amount": 1,
+          "unit": "cup",
+          "item": "mayo"
+        },
+        {
+          "amount": 2,
+          "unit": "TBSP",
+          "item": "vinegar"
+        },
+        {
+          "amount": "1/2",
+          "unit": "cup",
+          "item": "sugar"
+        }
+      ],
+      "directions": [
+        "Cook bacon and crumble",
+        "Chop broccoli stalks, green onion and add rest of ingredients",
+        "Mix ingredients for dressing and add to salad"
+      ],
+      "subtitle": "Ruth Attwood"
+    },
+    {
       "name": "Ole Feller Beans",
       "ingredients": [
         {
