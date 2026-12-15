@@ -8,3 +8,7 @@ These unmodified reference photos/scans depict real printed finishes. Foil posit
 - breakpoint-reverse.jpg: [eBay reference photo](https://www.ebay.com/itm/224619518961)
 - cracked-ice.jpg: [eBay reference photo](https://www.ebay.com/itm/175487501763)
 - unbroken-reverse.jpg: [eBay reference scan](https://www.ebay.com/itm/293060924110)
+
+## Personal binder cover — SVP132-inspired illustration
+
+assets/covers/svp132-inspired-v1.jpg is a custom AI-generated cover illustration made with the built-in image generation tool on December 15, 2026. Reference: Greninja ex SVP132, illustrated by SIE NANAHARA, using the existing TCGplayer image https://product-images.tcgplayer.com/fit-in/600x800/562018.jpg from https://www.tcgplayer.com/product/562018 . This is alternate cover artwork, not an official alternate TCG printing. Character and original card artwork rights belong to their respective owners. The collection card scans, records, IDs, and binder pocket assignments are unchanged.

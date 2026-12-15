@@ -35,3 +35,5 @@ binder.js defines the release-era order, keeps foil versions with the original c
 binder-view.js renders the cover, page navigation, responsive 3×3 pockets, pocket detail dialog, and links back to the original flipbook. The same greninja.collection.v1 localStorage key powers both views; numeric and string IDs are normalized on load. Backups include binder slot/page/pocket metadata. Collection data remains local to the browser, with no cross-device sync. Run node --test tools/greninja-binder.test.mjs for layout/storage regression checks.
 
 Bookmark /greninja/#binder to open the binder view directly.
+
+The closed binder uses a custom SVP132-inspired cover illustration in assets/covers/svp132-inspired-v1.jpg. Cover typography, stitching, zipper, and the open control remain HTML/CSS above the artwork. See IMAGE-SOURCES.md for attribution.

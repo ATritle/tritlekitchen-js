@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#090c10">
   <meta name="description" content="A personal Greninja collection flipbook. Explore 48 English card and finish pages, track your collection, and open exact TCGplayer listings.">
   <title>Greninja — The Shadow Collection</title>
-  <link rel="stylesheet" href="styles.css?v=binder-1"><link rel="stylesheet" href="binder.css?v=binder-1">
-  <script defer src="cards-data.js?v=binder-1"></script><script defer src="pricing.js?v=binder-1"></script><script defer src="binder.js?v=binder-1"></script><script defer src="binder-view.js?v=binder-1"></script><script defer src="app.js?v=binder-1"></script>
+  <link rel="stylesheet" href="styles.css?v=binder-cover-1"><link rel="stylesheet" href="binder.css?v=binder-cover-1">
+  <script defer src="cards-data.js?v=binder-cover-1"></script><script defer src="pricing.js?v=binder-cover-1"></script><script defer src="binder.js?v=binder-cover-1"></script><script defer src="binder-view.js?v=binder-cover-1"></script><script defer src="app.js?v=binder-cover-1"></script>
 </head>
 <body>
   <header class="masthead">
@@ -34,7 +34,7 @@
     </div>
     <section id="binder-view" class="binder-view" aria-label="My chronological collection binder" hidden>
       <div class="binder-heading"><div><p class="eyebrow">YOUR COLLECTION · IN ITS PLACE</p><h2>One pocket. One pursuit.</h2><p>Oldest releases first, with foil finishes beside their original card. Every card has a fixed place, filled only when you mark it collected.</p></div><div class="binder-summary"><strong id="binder-count">0 / 48 collected</strong><progress id="binder-progress" value="0" max="48" aria-label="Collection completion"></progress><span id="binder-percent">0% complete</span></div></div>
-      <div id="binder-cover" class="binder-cover"><div class="cover-stitch"><span class="cover-mark" aria-hidden="true">✧</span><p class="eyebrow">PERSONAL COLLECTION</p><h3>THE SHADOW<br>ARCHIVE</h3><span>GRENINJA · N° 0658</span><p id="binder-cover-count">0 cards in your binder</p><button id="binder-unzip" class="binder-action">Unzip my binder →</button></div><span class="zip-pull" aria-hidden="true"></span></div>
+      <div id="binder-cover" class="binder-cover illustrated-cover"><img class="binder-cover-art" src="assets/covers/svp132-inspired-v1.jpg" alt="Custom Greninja cover illustration inspired by SVP132" width="1086" height="1448" loading="lazy"><div class="cover-stitch"><p class="eyebrow">PERSONAL COLLECTION · N° 0658</p><div class="cover-copy"><span class="cover-edition">INSPIRED BY SVP132</span><h3>THE SHADOW<br>ARCHIVE</h3><p id="binder-cover-count">0 cards in your binder</p><button id="binder-unzip" class="binder-action">Unzip my binder →</button></div></div><span class="zip-pull" aria-hidden="true"></span></div>
       <div id="binder-open" class="binder-open" hidden><div class="binder-topbar"><span>9 POCKETS PER PAGE · FIXED COLLECTION ORDER</span><button id="binder-zip" class="binder-text-action">Zip binder ↗</button></div><div class="zip-shell"><div id="binder-pages" class="binder-pages"></div><span class="zip-pull" aria-hidden="true"></span></div><div class="binder-controls"><button id="binder-previous" class="turn-button">← Previous</button><div><p id="binder-position" role="status">Pages 1–2 of 6</p><label>Jump to <select id="binder-page-select" aria-label="Jump to binder page"></select></label></div><button id="binder-next" class="turn-button">Next →</button></div></div>
       <p class="binder-note">Read pockets left to right, top to bottom. Empty pockets stay reserved.<br>Saved in this browser. <button id="binder-backup" class="binder-text-action">Back up my collection ↓</button></p>
       <p id="binder-announcement" class="sr-only" role="status"></p>

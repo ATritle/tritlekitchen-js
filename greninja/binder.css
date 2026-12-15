@@ -7,3 +7,17 @@
 @media(max-width:700px){.collection-views{margin-bottom:22px}.collection-views button{padding:10px 18px;font-size:.77rem}.binder-heading{display:block}.binder-heading h2{font-size:1.9rem}.binder-heading p:not(.eyebrow){font-size:.75rem}.binder-summary{margin-top:20px;max-width:100%;grid-template-columns:1fr auto}.binder-summary progress{grid-column:1/-1;grid-row:2}.binder-summary strong{font-size:.85rem}.binder-summary span{font-size:.7rem}.binder-cover{width:min(390px,94%);margin:30px auto}.cover-stitch{padding:25px 15px}.cover-stitch h3{font-size:1.8rem}.cover-mark{font-size:65px;margin-bottom:15px}.binder-topbar{font-size:.65rem}.zip-shell{padding:17px 13px;border-radius:15px}.zip-shell:before{inset:5px;border-radius:10px}.zip-shell:after{display:none}.binder-pages{grid-template-columns:1fr;gap:0}.binder-leaf{padding:11px}.pocket-grid{gap:10px 7px}.pocket-label{min-height:48px;padding-top:6px}.pocket-label strong{font-size:.55rem}.pocket-label>span{font-size:.46rem}.pocket-label small{font-size:.43rem}.leaf-heading,.leaf-footer{font-size:.46rem;letter-spacing:.4px}.binder-controls{gap:12px}.binder-controls .turn-button{font-size:.68rem;padding:9px 12px}.binder-controls p{font-size:.73rem}.binder-note{font-size:.65rem}.binder-detail-body{grid-template-columns:1fr;gap:20px}.binder-detail-art img{max-height:40dvh}.binder-detail-body h2{font-size:1.5rem}.binder-detail-body p{margin:10px 0}.empty-status{font-size:.35rem;letter-spacing:0}.binder-pocket.unassigned .pocket-empty{font-size:.48rem}}
 
 .pocket-grid{grid-auto-rows:1fr}
+
+/* SVP132-inspired illustrated edition of the personal binder cover. */
+.illustrated-cover{isolation:isolate;background:#10202b}
+.binder-cover-art{position:absolute;inset:14px;width:calc(100% - 28px);height:calc(100% - 28px);object-fit:cover;border-radius:11px 20px 20px 11px;z-index:0}
+.illustrated-cover:after{content:'';position:absolute;inset:14px;border-radius:11px 20px 20px 11px;background:linear-gradient(180deg,#07121bd9 0%,#07121b18 18%,transparent 45%,#07121b38 58%,#07121be6 79%,#07121bf5 100%);z-index:1;pointer-events:none}
+.illustrated-cover:before{z-index:4;border-color:#b5d6df77;border-left-color:#061019}
+.illustrated-cover .cover-stitch{position:relative;z-index:2;padding:20px 20px 17px;justify-content:space-between;align-items:stretch;text-align:left;border-color:#e5f6ff44}
+.illustrated-cover .cover-stitch>.eyebrow{color:#eff9fa;font-size:.57rem;letter-spacing:1.8px;margin:0;text-shadow:0 2px 7px #000}
+.cover-copy{margin-top:auto}.cover-edition{display:block;color:#90f4e8;font-size:.56rem;font-weight:650;letter-spacing:2px;margin-bottom:10px}
+.illustrated-cover .cover-copy h3{color:#f1f9fb;font-size:1.9rem;font-weight:800;letter-spacing:1.3px;line-height:1.1;margin:0 0 9px;text-shadow:0 2px 9px #0008}
+.illustrated-cover .cover-copy p{margin:0 0 14px;font-size:.76rem;color:#c5dee5}
+.illustrated-cover .binder-action{background:#0c2e38e8;border-color:#9cf5eb88;box-shadow:0 3px 12px #0005;color:#dcfffc;font-size:.75rem;padding:11px 16px}
+.illustrated-cover .binder-action:hover{background:#20515be8}.illustrated-cover>.zip-pull{z-index:5}
+@media(max-width:700px){.illustrated-cover .cover-stitch{padding:15px 12px}.illustrated-cover .cover-stitch>.eyebrow{font-size:.45rem;letter-spacing:1.1px}.illustrated-cover .cover-copy h3{font-size:1.55rem}.cover-edition{font-size:.49rem;margin-bottom:7px}.illustrated-cover .cover-copy p{font-size:.66rem;margin-bottom:10px}.illustrated-cover .binder-action{font-size:.68rem;padding:10px 13px}}
