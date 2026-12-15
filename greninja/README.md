@@ -43,3 +43,5 @@ Only the cover illustration uses a black/grey/white grayscale/contrast treatment
 All card previews share a proportional rounded-corner mask, including flipbook faces/animation, thumbnails, index, finish comparisons, zoom, binder pockets, and binder card details. Comparison images fit their intrinsic card proportions instead of using square colored backdrops. Binder pocket sleeve outlines remain rectangular.
 
 A shared card-image frame clips artwork to the rounded physical card shape. Photo-specific display crops remove table/scan backgrounds without modifying source image files; catalog fallbacks reset the crop.
+
+The binder now animates its full lifecycle. The zipper pull follows the three outer edges while zipper teeth separate, then the cover folds open and pages unfold. Closing reverses that order: pages and cover close first, then the zipper travels back and teeth rejoin. Controls are locked during the sequence; reduced-motion preference switches directly to the requested stable view. Pricing refreshes do not interrupt an in-progress sequence. Geometry lives in binder-zipper.js.

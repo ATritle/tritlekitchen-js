@@ -45,3 +45,17 @@
 .card-image[data-photo="kalos-holo.jpg"]>img{width:107.8125%;height:104.4381%;left:-4.5573%;top:-1.6997%;object-fit:fill}
 .card-image[data-photo="unbroken-reverse.jpg"]>img{width:102.5552%;height:100.6711%;left:-2.0906%;top:-0.5034%;object-fit:fill}
 @media(max-width:700px){.compare-card .card-image{width:min(100%,250px)}.binder-detail-art .card-image{width:min(100%,28.63dvh)}}
+
+/* Follow the outer zipper before opening, and close the cover before zipping. */
+.binder-scene{position:relative;display:flow-root;perspective:1800px;overflow:clip}
+.binder-motion-status{margin:8px 0 0;min-height:1.3em;color:var(--accent);font-size:.78rem;text-align:center}.binder-motion-status:empty{display:none}
+.binder-zip-track{position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;overflow:visible}
+.binder-zip-track path{fill:none}.zip-rail{stroke:#607b86;stroke-width:20;stroke-linecap:round}.zip-rail-gap{stroke:#081219;stroke-width:12;stroke-linecap:round}.zip-teeth{stroke:#bed1d7;stroke-width:8;stroke-dasharray:7 9;stroke-linecap:butt}
+.illustrated-cover:has(.binder-zip-track):before{border-style:solid;border-width:1px;border-color:#58717a50}
+.illustrated-cover>.animated-zip-pull{right:auto;top:auto;width:19px;height:43px;border-width:3px;z-index:6;transform-origin:center;box-shadow:2px 4px 7px #000c}
+.illustrated-cover>.animated-zip-pull:before{content:'';position:absolute;top:-6px;left:2px;right:2px;height:9px;border-radius:3px;background:linear-gradient(90deg,#63828e,#d2e3e8,#506a76)}
+.illustrated-cover>.animated-zip-pull:after{width:4px;height:19px;margin:6px auto}
+.binder-scene .binder-cover{transform-origin:left center;backface-visibility:hidden}
+.binder-scene .zip-shell>.zip-pull{left:9px;right:auto;top:18px;transform:rotate(75deg)}
+.binder-scene[aria-busy=true] .binder-cover,.binder-scene[aria-busy=true] .binder-open{will-change:transform,opacity}
+@media(max-width:700px){.illustrated-cover>.animated-zip-pull{width:15px;height:34px}.illustrated-cover>.animated-zip-pull:after{height:14px}.binder-motion-status{font-size:.7rem}}
