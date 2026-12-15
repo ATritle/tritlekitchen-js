@@ -22,18 +22,5 @@
 .illustrated-cover .binder-action:hover{background:#20515be8}.illustrated-cover>.zip-pull{z-index:5}
 @media(max-width:700px){.illustrated-cover .cover-stitch{padding:15px 12px}.illustrated-cover .cover-stitch>.eyebrow{font-size:.45rem;letter-spacing:1.1px}.illustrated-cover .cover-copy h3{font-size:1.55rem}.cover-edition{font-size:.49rem;margin-bottom:7px}.illustrated-cover .cover-copy p{font-size:.66rem;margin-bottom:10px}.illustrated-cover .binder-action{font-size:.68rem;padding:10px 13px}}
 
-/* Achromatic cover edition: keep the original illustration composition. */
-.illustrated-cover{background:#111;box-shadow:-12px 14px 0 #050505,0 30px 70px #0009,inset 0 0 0 2px #444}
+/* Monochrome artwork only; binder and lettering retain their original theme. */
 .illustrated-cover .binder-cover-art{filter:grayscale(1) contrast(1.05)}
-.illustrated-cover:after{background:linear-gradient(180deg,#080808d9 0%,#08080818 18%,transparent 45%,#08080838 58%,#080808e6 79%,#080808f5 100%)}
-.illustrated-cover:before{border-color:#c5c5c577;border-left-color:#070707}
-.illustrated-cover .cover-stitch{border-color:#f1f1f144}
-.illustrated-cover .cover-stitch>.eyebrow{color:#f5f5f5}
-.illustrated-cover .cover-edition{color:#dedede}
-.illustrated-cover .cover-copy h3{color:#fafafa}
-.illustrated-cover .cover-copy p{color:#d1d1d1}
-.illustrated-cover .binder-action{background:#202020eb;border-color:#e0e0e088;color:#fafafa}
-.illustrated-cover .binder-action:hover{background:#3c3c3ceb}
-.illustrated-cover .binder-action:focus-visible{outline-color:#fff}
-.illustrated-cover>.zip-pull{border-color:#999;background:#1a1a1a}
-.illustrated-cover>.zip-pull:after{background:#bcbcbc}
