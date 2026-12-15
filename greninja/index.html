@@ -8,8 +8,8 @@
   <meta name="theme-color" content="#090c10">
   <meta name="description" content="A personal Greninja collection flipbook. Explore 48 English card and finish pages, track your collection, and open exact TCGplayer listings.">
   <title>Greninja — The Shadow Collection</title>
-  <link rel="stylesheet" href="styles.css?v=daily-1">
-  <script defer src="cards-data.js?v=daily-1"></script><script defer src="pricing.js?v=daily-1"></script><script defer src="app.js?v=daily-1"></script>
+  <link rel="stylesheet" href="styles.css?v=daily-2">
+  <script defer src="cards-data.js?v=daily-2"></script><script defer src="pricing.js?v=daily-2"></script><script defer src="app.js?v=daily-2"></script>
 </head>
 <body>
   <header class="masthead">
@@ -20,6 +20,8 @@
     <section class="intro"><div><p class="eyebrow">POKÉDEX #0658 · ENGLISH TCG</p><h1>Out of the shadows.<br><em>Into your collection.</em></h1></div><p class="intro-note">A little water. A little darkness.<br>Every page, a new discovery.<span>42 printings. Every foil finish.</span></p></section>
     <nav class="toolbar" aria-label="Collection filters"><div class="era-tabs" id="era-tabs"><button data-era="All" class="active" aria-pressed="true">All eras</button><button data-era="XY" aria-pressed="false">XY</button><button data-era="Sun & Moon" aria-pressed="false">Sun & Moon</button><button data-era="Sword & Shield" aria-pressed="false">Sword & Shield</button><button data-era="Scarlet & Violet" aria-pressed="false">Scarlet & Violet</button><button data-era="Mega Evolution" aria-pressed="false">Mega Evolution</button></div><button id="motion-button" class="motion-button" aria-pressed="true" title="Toggle page-turn animation">Page turn <span id="motion-status">ON</span></button></nav>
     <div class="pricing-strip"><p id="price-status" role="status">Checking daily market prices…</p><div><a href="https://tcgcsv.com/" target="_blank" rel="noopener noreferrer">TCGplayer data via TCGCSV</a><button id="refresh-prices">Refresh prices</button></div></div>
+    <p id="price-feedback" class="price-feedback" role="status"></p>
+    <p class="price-cadence">Prices publish once daily. Automatic sync is scheduled around 21:37 UTC; Refresh checks the latest published file. Individual prices may stay the same.</p>
     <section class="book-stage" aria-label="Greninja illustration flipbook">
       <div class="ambient-orbit" aria-hidden="true"></div>
       <div class="book" id="book"><div class="book-cover" aria-hidden="true"></div><div class="page page-left" id="left-page"></div><div class="page page-right" id="right-page"></div><div class="spine" aria-hidden="true"><i></i><i></i><i></i></div></div>

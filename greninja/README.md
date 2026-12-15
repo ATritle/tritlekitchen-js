@@ -23,3 +23,5 @@ prices.json contains 72 exact product-and-printing keys. Market prices come from
 The frontend checks same-origin JSON on opening, every 30 minutes while open, on returning to the tab, and via Refresh prices. Browser checks do not query TCGCSV. Download current prices exports the displayed dataset and its source timestamps. checklist.csv remains a dated historical fallback.
 
 Run node --test tools/greninja-prices.test.mjs from the repository root. Run node tools/update-greninja-prices.mjs to sync manually. pricing-config.json maps exact TCGplayer product IDs, groups, and finish subtypes. Missing prices must not fall back to another subtype.
+
+Refresh reports the time of the browser check separately from the source date, confirms when no newer daily data is published, and displays failed checks explicitly. The request includes a unique query parameter to avoid an older CDN cache entry. The daily schedule is 21:37 UTC; GitHub Actions may start later.

@@ -12,7 +12,7 @@ let current = cards.find(c=>c.id===550258), era='All', filtered=cards, busy=fals
 let motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let toastTimer;
 
-let priceFeed=null,priceState='loading',priceBusy=false,activeVariantId=null;
+let priceFeed=null,priceState='loading',priceBusy=false,activeVariantId=null,priceCheckedAt=null;
 const pricing=window.GreninjaPricing;
 const quote=item=>pricing.quote(item,priceFeed);
 const shortDate=value=>new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC',timeZoneName:'short'}).format(new Date(value));
@@ -23,7 +23,26 @@ function siblings(c){return cards.filter(d=>d.set===c.set&&d.number===c.number)}
 function openComparison(id){const c=findCard(id),matches=siblings(c),dialog=$('#compare-dialog');$('#compare-title').textContent=c.name+' · '+c.number;$('#compare-grid').innerHTML=matches.map(d=>'<article class="compare-card">'+image(d,'loading="eager"')+'<h3>'+esc(d.finish)+'</h3><p>'+esc(d.finishPhoto?'Actual finish reference':'TCGplayer catalog scan')+'</p><button data-compare-go="'+d.id+'">View this finish</button>'+(d.imageSource?'<a href="'+esc(d.imageSource)+'" target="_blank" rel="noopener noreferrer">Photo source</a>':'')+'</article>').join('');applyImages(dialog);dialog.showModal()}
 function updatePriceStatus(){const element=$('#price-status');if(!element)return;const delayed=priceFeed&&Date.now()-Date.parse(priceFeed.sourceUpdatedAt)>48*3600000;element.classList.toggle('delayed',Boolean(delayed||priceState==='error'));if(priceState==='loading'){element.textContent='Checking daily market prices…'}else if(!priceFeed){element.textContent='Price feed unavailable · showing saved Dec 14, 2026 snapshots'}else{element.textContent=(delayed?'Price feed delayed · ':'Daily prices · ')+shortDate(priceFeed.sourceUpdatedAt)+(priceState==='error'?' · refresh failed; last successful data shown':'')}$('#refresh-prices').disabled=priceBusy;$('#refresh-prices').textContent=priceBusy?'Checking…':'Refresh prices'}
 function repaintPrices(){updatePriceStatus();if(!busy)renderPages(current);if($('#index-dialog').open)index($('#card-search').value);if($('#variants-dialog')?.open)openVariants(activeVariantId)}
-async function refreshPrices(){if(priceBusy)return;priceBusy=true;priceState='loading';updatePriceStatus();try{const response=await fetch(new URL('prices.json',document.baseURI),{cache:'no-store',signal:AbortSignal.timeout(15000)});if(!response.ok)throw new Error('Price file unavailable');const data=await response.json();if(!pricing.valid(data))throw new Error('Price file invalid');priceFeed=data;priceState='ok'}catch{priceState='error'}finally{priceBusy=false;repaintPrices()}}
+async function refreshPrices({manual=false}={}){
+ if(priceBusy)return;
+ const previousSource=priceFeed?.sourceUpdatedAt;
+ priceBusy=true;priceState='loading';updatePriceStatus();
+ $('#price-feedback').textContent='Checking for the latest published prices…';
+ try{
+  const url=new URL('prices.json',document.baseURI);url.searchParams.set('check',Date.now());
+  const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new Error('Price file unavailable');
+  const data=await response.json();if(!pricing.valid(data))throw new Error('Price file invalid');
+  priceFeed=data;priceState='ok';priceCheckedAt=new Date().toISOString();
+  const unchanged=previousSource===data.sourceUpdatedAt;
+  $('#price-feedback').textContent='Checked '+shortDate(priceCheckedAt)+' · '+(unchanged?'No newer published prices.':previousSource?'New daily price data loaded.':'Latest published daily prices loaded.');
+  if(manual)toast(unchanged?'Already up to date · no newer published prices':'Latest published prices loaded');
+ }catch{
+  priceState='error';
+  $('#price-feedback').textContent='Could not check for new prices. '+(priceCheckedAt?'Last successful check '+shortDate(priceCheckedAt)+'.':'Please try again.');
+  if(manual)toast('Price refresh failed · please try again');
+ }finally{priceBusy=false;repaintPrices()}
+}
 function downloadFile(name,text,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function exportPrices(){const rows=new Map();for(const c of cards){rows.set(c.pricingKey,{...c,exportName:c.name});for(const v of c.variants)if(!rows.has(v.pricingKey))rows.set(v.pricingKey,{...v,exportName:v.label,finish:v.pricingKey.split('|')[1]})}const cells=value=>'"'+String(value??'').replaceAll('"','""')+'"';const data=[['Card','Finish','Set','Number','Market USD','Price source date UTC','Price status','TCGplayer URL'],...[...rows.values()].map(c=>{const q=quote(c);return[c.exportName,c.finish,c.set,c.number,q.value,q.asOf,q.saved?'Saved historical snapshot':q.missing?'Unavailable':q.stale?'Feed delayed':'Daily market feed',c.url]})].map(row=>row.map(cells).join(',')).join('\r\n');downloadFile('greninja-current-market-prices.csv',data,'text/csv');toast('Current price checklist exported')}
 
@@ -53,7 +72,7 @@ document.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]'
 let touchX=0,touchY=0;$('#book').addEventListener('touchstart',e=>{touchX=e.changedTouches[0].clientX;touchY=e.changedTouches[0].clientY},{passive:true});$('#book').addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-touchX,dy=e.changedTouches[0].clientY-touchY;if(Math.abs(dx)>65&&Math.abs(dx)>Math.abs(dy)*1.4){(dx<0?$('#next'):$('#previous')).click()}},{passive:true});
 document.addEventListener('click',e=>{if(e.target.tagName==='DIALOG'){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close()}});
 $('#export-button').onclick=()=>{const data={archive:'Greninja — The Shadow Collection',exportedAt:new Date().toISOString(),collected:cards.filter(c=>owned.has(c.id)).map(c=>({id:c.id,name:c.name,set:c.set,number:c.number,finish:c.finish,url:c.url}))};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='my-greninja-collection.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Collection exported')};
-$('#refresh-prices').onclick=refreshPrices;
+$('#refresh-prices').onclick=()=>refreshPrices({manual:true});
 $('a[download]').onclick=e=>{e.preventDefault();exportPrices()};
 setInterval(refreshPrices,30*60*1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPrices()});
