@@ -25,3 +25,13 @@ The frontend checks same-origin JSON on opening, every 30 minutes while open, on
 Run node --test tools/greninja-prices.test.mjs from the repository root. Run node tools/update-greninja-prices.mjs to sync manually. pricing-config.json maps exact TCGplayer product IDs, groups, and finish subtypes. Missing prices must not fall back to another subtype.
 
 Refresh reports the time of the browser check separately from the source date, confirms when no newer daily data is published, and displays failed checks explicitly. The request includes a unique query parameter to avoid an older CDN cache entry. The daily schedule is 21:37 UTC; GitHub Actions may start later.
+
+## Personal binder
+
+My binder is a dark stitched zip-binder view with nine side-loading-style pockets per page: facing pages on desktop and one page on mobile. Six page faces accommodate 48 assigned cards and six unassigned pockets. Only owned cards show artwork. Empty assigned pockets have identifying labels and stay reserved. Pockets read left to right, top to bottom; collecting/removing a card does not shift any other pocket.
+
+binder.js defines the release-era order, keeps foil versions with the original card, and interleaves promos (V-UNION before Celebrations Greninja Star; Twilight Masquerade before SVP132). Collector-version links remain separate. Sources for these placements: https://www.codedyellow.com/pokemon-v-union-cards-list/ and https://bulbapedia.bulbagarden.net/wiki/Scarlet_%26_Violet_TCG_Series_merchandise . This is a collection arrangement, not a release-date ledger for each later foil reprint.
+
+binder-view.js renders the cover, page navigation, responsive 3×3 pockets, pocket detail dialog, and links back to the original flipbook. The same greninja.collection.v1 localStorage key powers both views; numeric and string IDs are normalized on load. Backups include binder slot/page/pocket metadata. Collection data remains local to the browser, with no cross-device sync. Run node --test tools/greninja-binder.test.mjs for layout/storage regression checks.
+
+Bookmark /greninja/#binder to open the binder view directly.
