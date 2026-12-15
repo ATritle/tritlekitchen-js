@@ -37,3 +37,5 @@ binder-view.js renders the cover, page navigation, responsive 3×3 pockets, pock
 Bookmark /greninja/#binder to open the binder view directly.
 
 The closed binder uses a custom SVP132-inspired cover illustration in assets/covers/svp132-inspired-v1.jpg. Cover typography, stitching, zipper, and the open control remain HTML/CSS above the artwork. See IMAGE-SOURCES.md for attribution.
+
+The illustrated outside cover has a black/grey/white edition applied through CSS: the artwork uses a grayscale/contrast treatment and the cover gradients, stitching, zip, lettering, and opening button use neutral colors. The original color image remains available as the source asset.
