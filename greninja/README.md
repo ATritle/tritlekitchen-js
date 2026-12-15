@@ -39,3 +39,7 @@ Bookmark /greninja/#binder to open the binder view directly.
 The closed binder uses a custom SVP132-inspired cover illustration in assets/covers/svp132-inspired-v1.jpg. Cover typography, stitching, zipper, and the open control remain HTML/CSS above the artwork. See IMAGE-SOURCES.md for attribution.
 
 Only the cover illustration uses a black/grey/white grayscale/contrast treatment. The binder, cover gradients, stitching, zip, lettering, and opening button retain their original dark blue/teal theme. The original color image remains available as the source asset.
+
+All card previews share a proportional rounded-corner mask, including flipbook faces/animation, thumbnails, index, finish comparisons, zoom, binder pockets, and binder card details. Comparison images fit their intrinsic card proportions instead of using square colored backdrops. Binder pocket sleeve outlines remain rectangular.
+
+A shared card-image frame clips artwork to the rounded physical card shape. Photo-specific display crops remove table/scan backgrounds without modifying source image files; catalog fallbacks reset the crop.

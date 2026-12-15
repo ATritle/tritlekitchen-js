@@ -24,3 +24,24 @@
 
 /* Monochrome artwork only; binder and lettering retain their original theme. */
 .illustrated-cover .binder-cover-art{filter:grayscale(1) contrast(1.05)}
+
+/* Rounded cards inside the binder's rectangular plastic pockets. */
+.pocket-window,.pocket-window img,.binder-detail-art img{
+ border-radius:var(--card-preview-corners);
+}
+
+/* One card-shaped clipping frame across every preview; photo files stay intact. */
+.card-image{position:relative;display:block;width:100%;aspect-ratio:63/88;overflow:hidden;border-radius:var(--card-preview-corners);flex-shrink:0;background:transparent}
+.card-image>img{position:absolute;left:0;top:0;display:block;width:100%;height:100%;max-width:none;max-height:none;aspect-ratio:auto;object-fit:contain;border-radius:0;margin:0;background:transparent}
+.card-art .card-image,.pocket-window .card-image{width:100%;height:100%}
+.index-card .card-image{margin-bottom:10px}.index-card .card-image>img{margin:0}
+.compare-card .card-image{width:min(100%,215px);margin-inline:auto}
+.binder-detail-art .card-image{width:min(100%,308px);margin-inline:auto}
+.zoom-card-image{width:min(100%,53.69dvh);margin-inline:auto;box-shadow:0 0 75px #67e4df1c}
+.zoom-card-image>img{box-shadow:none}
+.card-image[data-photo="xy-reverse.jpg"]>img{width:147.0588%;height:104.9475%;left:-23.5294%;top:-2.5487%;object-fit:fill}
+.card-image[data-photo="breakpoint-reverse.jpg"]>img{width:139.2111%;height:100.9251%;left:-20.9977%;top:-0.5046%;object-fit:fill}
+.card-image[data-photo="cracked-ice.jpg"]>img{width:115.6812%;height:111.836%;left:-8.3548%;top:-4.4734%;object-fit:fill}
+.card-image[data-photo="kalos-holo.jpg"]>img{width:107.8125%;height:104.4381%;left:-4.5573%;top:-1.6997%;object-fit:fill}
+.card-image[data-photo="unbroken-reverse.jpg"]>img{width:102.5552%;height:100.6711%;left:-2.0906%;top:-0.5034%;object-fit:fill}
+@media(max-width:700px){.compare-card .card-image{width:min(100%,250px)}.binder-detail-art .card-image{width:min(100%,28.63dvh)}}
