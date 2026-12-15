@@ -1,0 +1,437 @@
+{
+  "categoryId": 3,
+  "items": [
+    {
+      "productId": 85903,
+      "subTypeName": "Normal",
+      "groupId": 1522,
+      "name": "Greninja"
+    },
+    {
+      "productId": 85903,
+      "subTypeName": "Holofoil",
+      "groupId": 1522,
+      "name": "Greninja"
+    },
+    {
+      "productId": 85902,
+      "subTypeName": "Holofoil",
+      "groupId": 1387,
+      "name": "Greninja"
+    },
+    {
+      "productId": 141248,
+      "subTypeName": "Holofoil",
+      "groupId": 2289,
+      "name": "Greninja"
+    },
+    {
+      "productId": 481761,
+      "subTypeName": "Normal",
+      "groupId": 2282,
+      "name": "Greninja · 2016 Cody Walinski"
+    },
+    {
+      "productId": 85902,
+      "subTypeName": "Reverse Holofoil",
+      "groupId": 1387,
+      "name": "Greninja"
+    },
+    {
+      "productId": 96382,
+      "subTypeName": "Holofoil",
+      "groupId": 1451,
+      "name": "Greninja-EX"
+    },
+    {
+      "productId": 96387,
+      "subTypeName": "Holofoil",
+      "groupId": 1451,
+      "name": "Greninja"
+    },
+    {
+      "productId": 111547,
+      "subTypeName": "Normal",
+      "groupId": 1701,
+      "name": "Greninja"
+    },
+    {
+      "productId": 123469,
+      "subTypeName": "Holofoil",
+      "groupId": 1840,
+      "name": "Greninja"
+    },
+    {
+      "productId": 133414,
+      "subTypeName": "Reverse Holofoil",
+      "groupId": 1539,
+      "name": "Greninja 1st Place · League Promo"
+    },
+    {
+      "productId": 133415,
+      "subTypeName": "Reverse Holofoil",
+      "groupId": 1539,
+      "name": "Greninja 2nd Place · League Promo"
+    },
+    {
+      "productId": 133416,
+      "subTypeName": "Reverse Holofoil",
+      "groupId": 1539,
+      "name": "Greninja 3rd Place · League Promo"
+    },
+    {
+      "productId": 133417,
+      "subTypeName": "Reverse Holofoil",
+      "groupId": 1539,
+      "name": "Greninja 4th Place · League Promo"
+    },
+    {
+      "productId": 481758,
+      "subTypeName": "Normal",
+      "groupId": 2282,
+      "name": "Greninja · 2016 Cody Walinski"
+    },
+    {
+      "productId": 111547,
+      "subTypeName": "Reverse Holofoil",
+      "groupId": 1701,
+      "name": "Greninja"
+    },
+    {
+      "productId": 111548,
+      "subTypeName": "Holofoil",
+      "groupId": 1701,
+      "name": "Greninja BREAK"
+    },
+    {
+      "productId": 481762,
+      "subTypeName": "Normal",
+      "groupId": 2282,
+      "name": "Greninja BREAK · 2016 Cody Walinski"
+    },
+    {
+      "productId": 118871,
+      "subTypeName": "Holofoil",
+      "groupId": 1451,
+      "name": "Ash-Greninja-EX"
+    },
+    {
+      "productId": 141939,
+      "subTypeName": "Holofoil",
+      "groupId": 1528,
+      "name": "Ash-Greninja-EX · XY Promo Jumbo"
+    },
+    {
+      "productId": 126210,
+      "subTypeName": "Holofoil",
+      "groupId": 1451,
+      "name": "Greninja"
+    },
+    {
+      "productId": 165673,
+      "subTypeName": "Holofoil",
+      "groupId": 2209,
+      "name": "Greninja-GX"
+    },
+    {
+      "productId": 165674,
+      "subTypeName": "Holofoil",
+      "groupId": 2209,
+      "name": "Greninja-GX"
+    },
+    {
+      "productId": 165675,
+      "subTypeName": "Holofoil",
+      "groupId": 2209,
+      "name": "Greninja-GX"
+    },
+    {
+      "productId": 186013,
+      "subTypeName": "Holofoil",
+      "groupId": 2409,
+      "name": "Greninja"
+    },
+    {
+      "productId": 185250,
+      "subTypeName": "Holofoil",
+      "groupId": 1861,
+      "name": "Greninja-GX"
+    },
+    {
+      "productId": 185251,
+      "subTypeName": "Holofoil",
+      "groupId": 1528,
+      "name": "Greninja-GX · SM Promo Jumbo"
+    },
+    {
+      "productId": 189217,
+      "subTypeName": "Holofoil",
+      "groupId": 2420,
+      "name": "Greninja"
+    },
+    {
+      "productId": 189217,
+      "subTypeName": "Reverse Holofoil",
+      "groupId": 2420,
+      "name": "Greninja"
+    },
+    {
+      "productId": 188405,
+      "subTypeName": "Holofoil",
+      "groupId": 2420,
+      "name": "Greninja & Zoroark-GX"
+    },
+    {
+      "productId": 189309,
+      "subTypeName": "Holofoil",
+      "groupId": 2420,
+      "name": "Greninja & Zoroark-GX"
+    },
+    {
+      "productId": 189310,
+      "subTypeName": "Holofoil",
+      "groupId": 2420,
+      "name": "Greninja & Zoroark-GX"
+    },
+    {
+      "productId": 189312,
+      "subTypeName": "Holofoil",
+      "groupId": 2420,
+      "name": "Greninja & Zoroark-GX"
+    },
+    {
+      "productId": 197797,
+      "subTypeName": "Holofoil",
+      "groupId": 2594,
+      "name": "Greninja-GX"
+    },
+    {
+      "productId": 248731,
+      "subTypeName": "Holofoil",
+      "groupId": 2545,
+      "name": "Greninja Star"
+    },
+    {
+      "productId": 248887,
+      "subTypeName": "Holofoil",
+      "groupId": 2545,
+      "name": "Greninja V-UNION"
+    },
+    {
+      "productId": 250251,
+      "subTypeName": "Holofoil",
+      "groupId": 1528,
+      "name": "Greninja V-UNION · Combined illustration jumbo"
+    },
+    {
+      "productId": 248888,
+      "subTypeName": "Holofoil",
+      "groupId": 2545,
+      "name": "Greninja V-UNION"
+    },
+    {
+      "productId": 248889,
+      "subTypeName": "Holofoil",
+      "groupId": 2545,
+      "name": "Greninja V-UNION"
+    },
+    {
+      "productId": 248890,
+      "subTypeName": "Holofoil",
+      "groupId": 2545,
+      "name": "Greninja V-UNION"
+    },
+    {
+      "productId": 253223,
+      "subTypeName": "Holofoil",
+      "groupId": 2906,
+      "name": "Greninja V"
+    },
+    {
+      "productId": 559103,
+      "subTypeName": "Normal",
+      "groupId": 1840,
+      "name": "Greninja V Non-Holo · Deck Exclusive"
+    },
+    {
+      "productId": 272246,
+      "subTypeName": "Holofoil",
+      "groupId": 3040,
+      "name": "Radiant Greninja"
+    },
+    {
+      "productId": 513807,
+      "subTypeName": "Holofoil",
+      "groupId": 22880,
+      "name": "Radiant Greninja · Prize Pack Stamp"
+    },
+    {
+      "productId": 680956,
+      "subTypeName": "Holofoil",
+      "groupId": 24864,
+      "name": "Radiant Greninja · English Southeast Asia GYM Stamp"
+    },
+    {
+      "productId": 485019,
+      "subTypeName": "Normal",
+      "groupId": 2282,
+      "name": "Radiant Greninja · 2022 Rikuto Ohashi"
+    },
+    {
+      "productId": 542076,
+      "subTypeName": "Normal",
+      "groupId": 2282,
+      "name": "Radiant Greninja · 2023 Shao Tong Yen"
+    },
+    {
+      "productId": 542052,
+      "subTypeName": "Normal",
+      "groupId": 2282,
+      "name": "Radiant Greninja · 2023 Tord Reklev"
+    },
+    {
+      "productId": 637529,
+      "subTypeName": "Normal",
+      "groupId": 2282,
+      "name": "Radiant Greninja · 2024 Sakuya O."
+    },
+    {
+      "productId": 637534,
+      "subTypeName": "Normal",
+      "groupId": 2282,
+      "name": "Radiant Greninja · 2024 Jesse Parker"
+    },
+    {
+      "productId": 485845,
+      "subTypeName": "Normal",
+      "groupId": 2545,
+      "name": "Greninja"
+    },
+    {
+      "productId": 518878,
+      "subTypeName": "Holofoil",
+      "groupId": 22872,
+      "name": "Greninja ex"
+    },
+    {
+      "productId": 562018,
+      "subTypeName": "Holofoil",
+      "groupId": 22872,
+      "name": "Greninja ex"
+    },
+    {
+      "productId": 550150,
+      "subTypeName": "Holofoil",
+      "groupId": 23473,
+      "name": "Greninja ex"
+    },
+    {
+      "productId": 648648,
+      "subTypeName": "Holofoil",
+      "groupId": 22880,
+      "name": "Greninja ex · Prize Pack Stamp"
+    },
+    {
+      "productId": 616824,
+      "subTypeName": "Normal",
+      "groupId": 2374,
+      "name": "Greninja ex · GameStop Metal Card"
+    },
+    {
+      "productId": 550242,
+      "subTypeName": "Holofoil",
+      "groupId": 23473,
+      "name": "Greninja ex"
+    },
+    {
+      "productId": 550258,
+      "subTypeName": "Holofoil",
+      "groupId": 23473,
+      "name": "Greninja ex"
+    },
+    {
+      "productId": 567267,
+      "subTypeName": "Holofoil",
+      "groupId": 23537,
+      "name": "Greninja ex"
+    },
+    {
+      "productId": 664056,
+      "subTypeName": "Holofoil",
+      "groupId": 2374,
+      "name": "Greninja ex · Stellar Crown Stamp"
+    },
+    {
+      "productId": 664057,
+      "subTypeName": "Holofoil",
+      "groupId": 1528,
+      "name": "Greninja ex · Stellar Crown Stamped Jumbo"
+    },
+    {
+      "productId": 704879,
+      "subTypeName": "Holofoil",
+      "groupId": 24451,
+      "name": "Mega Greninja ex"
+    },
+    {
+      "productId": 704880,
+      "subTypeName": "Holofoil",
+      "groupId": 1528,
+      "name": "Mega Greninja ex · ME Promo Jumbo"
+    },
+    {
+      "productId": 693515,
+      "subTypeName": "Holofoil",
+      "groupId": 24655,
+      "name": "Mega Greninja ex"
+    },
+    {
+      "productId": 693516,
+      "subTypeName": "Holofoil",
+      "groupId": 24655,
+      "name": "Mega Greninja ex"
+    },
+    {
+      "productId": 693517,
+      "subTypeName": "Holofoil",
+      "groupId": 24655,
+      "name": "Mega Greninja ex"
+    },
+    {
+      "productId": 693518,
+      "subTypeName": "Holofoil",
+      "groupId": 24655,
+      "name": "Mega Greninja ex"
+    },
+    {
+      "productId": 713268,
+      "subTypeName": "Holofoil",
+      "groupId": 24451,
+      "name": "Greninja ex"
+    },
+    {
+      "productId": 713269,
+      "subTypeName": "Holofoil",
+      "groupId": 1528,
+      "name": "Greninja ex · 30th Celebration Promo Jumbo"
+    },
+    {
+      "productId": 696676,
+      "subTypeName": "Holofoil",
+      "groupId": 24722,
+      "name": "Greninja ex"
+    },
+    {
+      "productId": 716230,
+      "subTypeName": "Holofoil",
+      "groupId": 24722,
+      "name": "Greninja ex"
+    },
+    {
+      "productId": 716162,
+      "subTypeName": "Holofoil",
+      "groupId": 24837,
+      "name": "Greninja BREAK"
+    }
+  ]
+}

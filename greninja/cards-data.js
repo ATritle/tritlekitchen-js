@@ -1,4 +1,4 @@
-// English printings and foil finishes. TCGplayer USD snapshot: December 14, 2026.
+// Exact product and printing keys for automatic daily market pricing.
 window.CARDS = [
   {
     "id": 85903,
@@ -14,7 +14,8 @@ window.CARDS = [
     "variants": [],
     "productId": 85903,
     "finish": "Non-holo",
-    "printing": "Normal"
+    "printing": "Normal",
+    "pricingKey": "85903|Normal"
   },
   {
     "id": "85903:holo",
@@ -25,14 +26,17 @@ window.CARDS = [
     "rarity": "CLASSIC PRINT",
     "price": 17.81,
     "url": "https://www.tcgplayer.com/product/85903?Language=English&Printing=Holofoil",
-    "image": "https://product-images.tcgplayer.com/fit-in/600x800/85903.jpg",
-    "fallback": "https://assets.tcgdex.net/en/xy/xy0/14/low.webp",
+    "image": "assets/finishes/kalos-holo.jpg",
+    "fallback": "https://product-images.tcgplayer.com/fit-in/600x800/85903.jpg",
     "variants": [],
     "productId": 85903,
     "finish": "Holofoil",
     "printing": "Holofoil",
-    "sharedScan": true,
-    "priceBasis": "Near Mint"
+    "sharedScan": false,
+    "pricingKey": "85903|Holofoil",
+    "finishPhoto": true,
+    "imageSource": "https://www.pricecharting.com/game/pokemon-kalos-starter/greninja-holo-14",
+    "imageCredit": "PriceCharting photo"
   },
   {
     "id": 85902,
@@ -50,18 +54,21 @@ window.CARDS = [
         "label": "Greninja Cosmos Holo · Blister Exclusive",
         "price": 30.89,
         "url": "https://www.tcgplayer.com/product/141248",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "141248|Holofoil"
       },
       {
         "label": "Greninja · 2016 Cody Walinski",
         "price": 2.54,
         "url": "https://www.tcgplayer.com/product/481761",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "481761|Normal"
       }
     ],
     "productId": 85902,
     "finish": "Holofoil",
-    "printing": "Holofoil"
+    "printing": "Holofoil",
+    "pricingKey": "85902|Holofoil"
   },
   {
     "id": "85902:reverse",
@@ -72,14 +79,17 @@ window.CARDS = [
     "rarity": "CLASSIC PRINT",
     "price": 13.26,
     "url": "https://www.tcgplayer.com/product/85902?Language=English&Printing=Reverse%20Holofoil",
-    "image": "https://product-images.tcgplayer.com/fit-in/600x800/85902.jpg",
-    "fallback": "https://assets.tcgdex.net/en/xy/xy1/41/low.webp",
+    "image": "assets/finishes/xy-reverse.jpg",
+    "fallback": "https://product-images.tcgplayer.com/fit-in/600x800/85902.jpg",
     "variants": [],
     "productId": 85902,
     "finish": "Reverse Holofoil",
     "printing": "Reverse Holofoil",
-    "sharedScan": true,
-    "priceBasis": "Near Mint"
+    "sharedScan": false,
+    "pricingKey": "85902|Reverse Holofoil",
+    "finishPhoto": true,
+    "imageSource": "https://totalcards.net/products/pokemon-xy-base-set-reverse-holo-greninja-41-146",
+    "imageCredit": "Total Cards scan"
   },
   {
     "id": 141248,
@@ -90,14 +100,17 @@ window.CARDS = [
     "rarity": "CLASSIC PRINT",
     "price": 30.89,
     "url": "https://www.tcgplayer.com/product/141248?Language=English&Printing=Holofoil",
-    "image": "https://product-images.tcgplayer.com/fit-in/600x800/141248.jpg",
-    "fallback": "https://product-images.tcgplayer.com/fit-in/600x800/85902.jpg",
+    "image": "assets/finishes/cosmos-holo.jpg",
+    "fallback": "https://product-images.tcgplayer.com/fit-in/600x800/141248.jpg",
     "variants": [],
     "productId": 141248,
     "finish": "Cosmos Holo",
     "printing": "Holofoil",
-    "priceBasis": "Near Mint",
-    "sharedScan": false
+    "sharedScan": false,
+    "pricingKey": "141248|Holofoil",
+    "finishPhoto": true,
+    "imageSource": "https://www.pricecharting.com/game/pokemon-xy/greninja-cosmos-holo-41",
+    "imageCredit": "PriceCharting photo"
   },
   {
     "id": 96382,
@@ -112,7 +125,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/xy/xyp/XY20/low.webp",
     "variants": [],
     "productId": 96382,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "96382|Holofoil"
   },
   {
     "id": 96387,
@@ -127,7 +142,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/xy/xyp/XY24/low.webp",
     "variants": [],
     "productId": 96387,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "96387|Holofoil"
   },
   {
     "id": 111547,
@@ -145,42 +162,49 @@ window.CARDS = [
         "label": "Greninja Cracked Ice Holo · Deck Exclusive",
         "price": 17.93,
         "url": "https://www.tcgplayer.com/product/123469",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "123469|Holofoil"
       },
       {
         "label": "Greninja 1st Place · League Promo",
         "price": 173.48,
         "url": "https://www.tcgplayer.com/product/133414",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "133414|Reverse Holofoil"
       },
       {
         "label": "Greninja 2nd Place · League Promo",
         "price": 96.1,
         "url": "https://www.tcgplayer.com/product/133415",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "133415|Reverse Holofoil"
       },
       {
         "label": "Greninja 3rd Place · League Promo",
         "price": 42.99,
         "url": "https://www.tcgplayer.com/product/133416",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "133416|Reverse Holofoil"
       },
       {
         "label": "Greninja 4th Place · League Promo",
         "price": 89.62,
         "url": "https://www.tcgplayer.com/product/133417",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "133417|Reverse Holofoil"
       },
       {
         "label": "Greninja · 2016 Cody Walinski",
         "price": 4.85,
         "url": "https://www.tcgplayer.com/product/481758",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "481758|Normal"
       }
     ],
     "productId": 111547,
     "finish": "Non-holo",
-    "printing": "Normal"
+    "printing": "Normal",
+    "pricingKey": "111547|Normal"
   },
   {
     "id": "111547:reverse",
@@ -191,14 +215,17 @@ window.CARDS = [
     "rarity": "CLASSIC PRINT",
     "price": 8.8,
     "url": "https://www.tcgplayer.com/product/111547?Language=English&Printing=Reverse%20Holofoil",
-    "image": "https://product-images.tcgplayer.com/fit-in/600x800/111547.jpg",
-    "fallback": "https://assets.tcgdex.net/en/xy/xy9/40/low.webp",
+    "image": "assets/finishes/breakpoint-reverse.jpg",
+    "fallback": "https://product-images.tcgplayer.com/fit-in/600x800/111547.jpg",
     "variants": [],
     "productId": 111547,
     "finish": "Reverse Holofoil",
     "printing": "Reverse Holofoil",
-    "sharedScan": true,
-    "priceBasis": "Near Mint"
+    "sharedScan": false,
+    "pricingKey": "111547|Reverse Holofoil",
+    "finishPhoto": true,
+    "imageSource": "https://www.ebay.com/itm/224619518961",
+    "imageCredit": "eBay reference photo"
   },
   {
     "id": 123469,
@@ -209,14 +236,17 @@ window.CARDS = [
     "rarity": "CLASSIC PRINT",
     "price": 17.93,
     "url": "https://www.tcgplayer.com/product/123469?Language=English&Printing=Holofoil",
-    "image": "https://product-images.tcgplayer.com/fit-in/600x800/123469.jpg",
-    "fallback": "https://product-images.tcgplayer.com/fit-in/600x800/111547.jpg",
+    "image": "assets/finishes/cracked-ice.jpg",
+    "fallback": "https://product-images.tcgplayer.com/fit-in/600x800/123469.jpg",
     "variants": [],
     "productId": 123469,
     "finish": "Cracked Ice Holo",
-    "printing": "Normal",
-    "priceBasis": "Near Mint",
-    "sharedScan": false
+    "printing": "Holofoil",
+    "sharedScan": false,
+    "pricingKey": "123469|Holofoil",
+    "finishPhoto": true,
+    "imageSource": "https://www.ebay.com/itm/175487501763",
+    "imageCredit": "eBay reference photo"
   },
   {
     "id": 111548,
@@ -234,11 +264,14 @@ window.CARDS = [
         "label": "Greninja BREAK · 2016 Cody Walinski",
         "price": 9.69,
         "url": "https://www.tcgplayer.com/product/481762",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "481762|Normal"
       }
     ],
     "productId": 111548,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "111548|Holofoil"
   },
   {
     "id": 118871,
@@ -256,11 +289,14 @@ window.CARDS = [
         "label": "Ash-Greninja-EX · XY Promo Jumbo",
         "price": 12.12,
         "url": "https://www.tcgplayer.com/product/141939",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "141939|Holofoil"
       }
     ],
     "productId": 118871,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "118871|Holofoil"
   },
   {
     "id": 126210,
@@ -275,7 +311,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/xy/xyp/XY162/low.webp",
     "variants": [],
     "productId": 126210,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "126210|Holofoil"
   },
   {
     "id": 165673,
@@ -290,7 +328,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sm/sm6/24/low.webp",
     "variants": [],
     "productId": 165673,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "165673|Holofoil"
   },
   {
     "id": 165674,
@@ -305,7 +345,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sm/sm6/120/low.webp",
     "variants": [],
     "productId": 165674,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "165674|Holofoil"
   },
   {
     "id": 165675,
@@ -320,7 +362,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sm/sm6/133/low.webp",
     "variants": [],
     "productId": 165675,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "165675|Holofoil"
   },
   {
     "id": 186013,
@@ -335,7 +379,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sm/det1/9/low.webp",
     "variants": [],
     "productId": 186013,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "186013|Holofoil"
   },
   {
     "id": 185250,
@@ -353,11 +399,14 @@ window.CARDS = [
         "label": "Greninja-GX · SM Promo Jumbo",
         "price": 11.13,
         "url": "https://www.tcgplayer.com/product/185251",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "185251|Holofoil"
       }
     ],
     "productId": 185250,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "185250|Holofoil"
   },
   {
     "id": 189217,
@@ -373,7 +422,8 @@ window.CARDS = [
     "variants": [],
     "productId": 189217,
     "finish": "Holofoil",
-    "printing": "Holofoil"
+    "printing": "Holofoil",
+    "pricingKey": "189217|Holofoil"
   },
   {
     "id": "189217:reverse",
@@ -384,14 +434,17 @@ window.CARDS = [
     "rarity": "CLASSIC PRINT",
     "price": 35.48,
     "url": "https://www.tcgplayer.com/product/189217?Language=English&Printing=Reverse%20Holofoil",
-    "image": "https://product-images.tcgplayer.com/fit-in/600x800/189217.jpg",
-    "fallback": "https://assets.tcgdex.net/en/sm/sm10/117/low.webp",
+    "image": "assets/finishes/unbroken-reverse.jpg",
+    "fallback": "https://product-images.tcgplayer.com/fit-in/600x800/189217.jpg",
     "variants": [],
     "productId": 189217,
     "finish": "Reverse Holofoil",
     "printing": "Reverse Holofoil",
-    "sharedScan": true,
-    "priceBasis": "Near Mint"
+    "sharedScan": false,
+    "pricingKey": "189217|Reverse Holofoil",
+    "finishPhoto": true,
+    "imageSource": "https://www.ebay.com/itm/293060924110",
+    "imageCredit": "eBay reference scan"
   },
   {
     "id": 188405,
@@ -406,7 +459,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sm/sm10/107/low.webp",
     "variants": [],
     "productId": 188405,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "188405|Holofoil"
   },
   {
     "id": 189309,
@@ -421,7 +476,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sm/sm10/200/low.webp",
     "variants": [],
     "productId": 189309,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "189309|Holofoil"
   },
   {
     "id": 189310,
@@ -436,7 +493,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sm/sm10/201/low.webp",
     "variants": [],
     "productId": 189310,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "189310|Holofoil"
   },
   {
     "id": 189312,
@@ -451,7 +510,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sm/sm10/222/low.webp",
     "variants": [],
     "productId": 189312,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "189312|Holofoil"
   },
   {
     "id": 197797,
@@ -466,7 +527,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sm/sma/SV56/low.webp",
     "variants": [],
     "productId": 197797,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "197797|Holofoil"
   },
   {
     "id": 248731,
@@ -481,7 +544,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/swsh/swshp/SWSH144/low.webp",
     "variants": [],
     "productId": 248731,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "248731|Holofoil"
   },
   {
     "id": 248887,
@@ -499,11 +564,14 @@ window.CARDS = [
         "label": "Greninja V-UNION · Combined illustration jumbo",
         "price": 12,
         "url": "https://www.tcgplayer.com/product/250251",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "250251|Holofoil"
       }
     ],
     "productId": 248887,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "248887|Holofoil"
   },
   {
     "id": 248888,
@@ -518,7 +586,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/swsh/swshp/SWSH156/low.webp",
     "variants": [],
     "productId": 248888,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "248888|Holofoil"
   },
   {
     "id": 248889,
@@ -533,7 +603,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/swsh/swshp/SWSH157/low.webp",
     "variants": [],
     "productId": 248889,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "248889|Holofoil"
   },
   {
     "id": 248890,
@@ -548,7 +620,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/swsh/swshp/SWSH158/low.webp",
     "variants": [],
     "productId": 248890,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "248890|Holofoil"
   },
   {
     "id": 253223,
@@ -566,11 +640,14 @@ window.CARDS = [
         "label": "Greninja V Non-Holo · Deck Exclusive",
         "price": 4.59,
         "url": "https://www.tcgplayer.com/product/559103",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "559103|Normal"
       }
     ],
     "productId": 253223,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "253223|Holofoil"
   },
   {
     "id": 272246,
@@ -588,47 +665,56 @@ window.CARDS = [
         "label": "Radiant Greninja · Prize Pack Stamp",
         "price": 133.29,
         "url": "https://www.tcgplayer.com/product/513807",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "513807|Holofoil"
       },
       {
         "label": "Radiant Greninja · English Southeast Asia GYM Stamp",
         "price": 210,
         "url": "https://www.tcgplayer.com/product/680956",
-        "status": "Out of stock - historical market price"
+        "status": "Out of stock - historical market price",
+        "pricingKey": "680956|Holofoil"
       },
       {
         "label": "Radiant Greninja · 2022 Rikuto Ohashi",
         "price": 12.24,
         "url": "https://www.tcgplayer.com/product/485019",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "485019|Normal"
       },
       {
         "label": "Radiant Greninja · 2023 Shao Tong Yen",
         "price": 6.13,
         "url": "https://www.tcgplayer.com/product/542076",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "542076|Normal"
       },
       {
         "label": "Radiant Greninja · 2023 Tord Reklev",
         "price": 6.63,
         "url": "https://www.tcgplayer.com/product/542052",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "542052|Normal"
       },
       {
         "label": "Radiant Greninja · 2024 Sakuya O.",
         "price": 9.75,
         "url": "https://www.tcgplayer.com/product/637529",
-        "status": "Out of stock - historical market price"
+        "status": "Out of stock - historical market price",
+        "pricingKey": "637529|Normal"
       },
       {
         "label": "Radiant Greninja · 2024 Jesse Parker",
         "price": 9.09,
         "url": "https://www.tcgplayer.com/product/637534",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "637534|Normal"
       }
     ],
     "productId": 272246,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "272246|Holofoil"
   },
   {
     "id": 485845,
@@ -643,7 +729,9 @@ window.CARDS = [
     "fallback": "https://images.pokemontcg.io/swshp/SWSH305.png",
     "variants": [],
     "productId": 485845,
-    "finish": "Non-holo"
+    "finish": "Non-holo",
+    "printing": "Normal",
+    "pricingKey": "485845|Normal"
   },
   {
     "id": 518878,
@@ -658,7 +746,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sv/svp/054/low.webp",
     "variants": [],
     "productId": 518878,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "518878|Holofoil"
   },
   {
     "id": 562018,
@@ -673,7 +763,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sv/svp/132/low.webp",
     "variants": [],
     "productId": 562018,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "562018|Holofoil"
   },
   {
     "id": 550150,
@@ -691,17 +783,21 @@ window.CARDS = [
         "label": "Greninja ex · Prize Pack Stamp",
         "price": 8.12,
         "url": "https://www.tcgplayer.com/product/648648",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "648648|Holofoil"
       },
       {
         "label": "Greninja ex · GameStop Metal Card",
         "price": 49.29,
         "url": "https://www.tcgplayer.com/product/616824",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "616824|Normal"
       }
     ],
     "productId": 550150,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "550150|Holofoil"
   },
   {
     "id": 550242,
@@ -716,7 +812,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sv/sv06/198/low.webp",
     "variants": [],
     "productId": 550242,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "550242|Holofoil"
   },
   {
     "id": 550258,
@@ -731,7 +829,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/sv/sv06/214/low.webp",
     "variants": [],
     "productId": 550258,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "550258|Holofoil"
   },
   {
     "id": 567267,
@@ -749,17 +849,21 @@ window.CARDS = [
         "label": "Greninja ex · Stellar Crown Stamp",
         "price": 1.45,
         "url": "https://www.tcgplayer.com/product/664056",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "664056|Holofoil"
       },
       {
         "label": "Greninja ex · Stellar Crown Stamped Jumbo",
         "price": 1.99,
         "url": "https://www.tcgplayer.com/product/664057",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "664057|Holofoil"
       }
     ],
     "productId": 567267,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "567267|Holofoil"
   },
   {
     "id": 704879,
@@ -777,11 +881,14 @@ window.CARDS = [
         "label": "Mega Greninja ex · ME Promo Jumbo",
         "price": 1.98,
         "url": "https://www.tcgplayer.com/product/704880",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "704880|Holofoil"
       }
     ],
     "productId": 704879,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "704879|Holofoil"
   },
   {
     "id": 693515,
@@ -796,7 +903,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/me/me04/022/low.webp",
     "variants": [],
     "productId": 693515,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "693515|Holofoil"
   },
   {
     "id": 693516,
@@ -811,7 +920,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/me/me04/100/low.webp",
     "variants": [],
     "productId": 693516,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "693516|Holofoil"
   },
   {
     "id": 693517,
@@ -826,7 +937,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/me/me04/116/low.webp",
     "variants": [],
     "productId": 693517,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "693517|Holofoil"
   },
   {
     "id": 693518,
@@ -841,7 +954,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/me/me04/122/low.webp",
     "variants": [],
     "productId": 693518,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "693518|Holofoil"
   },
   {
     "id": 713268,
@@ -859,11 +974,14 @@ window.CARDS = [
         "label": "Greninja ex · 30th Celebration Promo Jumbo",
         "price": 1.95,
         "url": "https://www.tcgplayer.com/product/713269",
-        "status": "Listings available"
+        "status": "Listings available",
+        "pricingKey": "713269|Holofoil"
       }
     ],
     "productId": 713268,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "713268|Holofoil"
   },
   {
     "id": 696676,
@@ -878,7 +996,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/me/30th/021/low.webp",
     "variants": [],
     "productId": 696676,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "696676|Holofoil"
   },
   {
     "id": 716230,
@@ -893,7 +1013,9 @@ window.CARDS = [
     "fallback": "https://assets.tcgdex.net/en/me/30th/148/low.webp",
     "variants": [],
     "productId": 716230,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "716230|Holofoil"
   },
   {
     "id": 716162,
@@ -908,6 +1030,8 @@ window.CARDS = [
     "fallback": "https://images.scrydex.com/pokemon/me55c-41/small",
     "variants": [],
     "productId": 716162,
-    "finish": "Holofoil"
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "716162|Holofoil"
   }
 ];

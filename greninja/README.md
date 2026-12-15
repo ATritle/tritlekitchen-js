@@ -4,10 +4,22 @@ Standalone collection archive at https://tritlekitchen.com/greninja (redirects t
 
 This folder is intentionally unlinked from the main kitchen site and marked noindex. It is publicly reachable by its URL.
 
-Files: index.html, styles.css, app.js, cards-data.js, checklist.csv. Edit cards-data.js for card and price updates. Prices are a December 14, 2026 TCGplayer Market Price snapshot; product links open current seller offers. No live price or inventory feed. Collection marks are stored in the visitor browser under greninja.collection.v1.
+Files: index.html, styles.css, app.js, pricing.js, cards-data.js, pricing-config.json, prices.json, checklist.csv, and assets/finishes. Collection marks are stored in the visitor browser under greninja.collection.v1.
 
 Artwork copyright Pokémon / Nintendo / Creatures / GAME FREAK. Independent personal archive, not affiliated with Pokémon or TCGplayer.
 
 ## Foil finish pages
 
-The flipbook now has 48 individually collectible pages: the original 42 printings plus Kalos Starter Set Holofoil, XY Reverse Holofoil and Cosmos Holo, BREAKpoint Reverse Holofoil and Cracked Ice Holo, and Unbroken Bonds Reverse Holofoil. The 26 original collector links remain unchanged. Catalog scans are shared where TCGplayer does not supply a separate finish image. Links for finish pages select English and the appropriate printing. Prices for the six added pages are verified Near Mint market snapshots from December 14, 2026. Existing numeric collection IDs and local storage marks are preserved; new finishes have independent identities.
+The flipbook has 48 individually collectible pages: the original 42 printings plus Kalos Starter Set Holofoil, XY Reverse Holofoil and Cosmos Holo, BREAKpoint Reverse Holofoil and Cracked Ice Holo, and Unbroken Bonds Reverse Holofoil. The 26 collector links remain grouped with their original cards. Existing collection IDs and local storage marks are preserved.
+
+Six foil pages use unmodified, finish-specific reference photos/scans in assets/finishes. IMAGE-SOURCES.md records the sources, also linked in the UI. Compare finishes opens matching printings side by side. Lighting, swirls, and condition vary between copies. Reference photos demonstrate printed patterns and do not show current TCGplayer seller inventory. Catalog art remains the fallback if a reference cannot load. Photo rights belong to their respective sources.
+
+## Automatic daily pricing
+
+prices.json contains 72 exact product-and-printing keys. Market prices come from the daily TCGCSV copy of TCGplayer data, not a direct live TCGplayer API connection. They aggregate conditions and are not guaranteed Near Mint offers. Missing prices are shown as unavailable. The UI shows source timestamps and flags feeds older than 48 hours. If the price file cannot load, dated saved snapshots are clearly labeled.
+
+.github/workflows/greninja-prices.yml runs daily at 21:37 UTC and supports manual dispatch. tools/update-greninja-prices.mjs checks the provider timestamp first, downloads only the configured groups after a new source update, and writes atomically after all groups succeed. A failed update retains the last good file. The workflow commits only prices.json and explicitly requests a build of the existing GitHub Pages site. No third-party API secrets are used.
+
+The frontend checks same-origin JSON on opening, every 30 minutes while open, on returning to the tab, and via Refresh prices. Browser checks do not query TCGCSV. Download current prices exports the displayed dataset and its source timestamps. checklist.csv remains a dated historical fallback.
+
+Run node --test tools/greninja-prices.test.mjs from the repository root. Run node tools/update-greninja-prices.mjs to sync manually. pricing-config.json maps exact TCGplayer product IDs, groups, and finish subtypes. Missing prices must not fall back to another subtype.
