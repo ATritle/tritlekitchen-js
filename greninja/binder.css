@@ -59,3 +59,10 @@
 .binder-scene .zip-shell>.zip-pull{left:9px;right:auto;top:18px;transform:rotate(75deg)}
 .binder-scene[aria-busy=true] .binder-cover,.binder-scene[aria-busy=true] .binder-open{will-change:transform,opacity}
 @media(max-width:700px){.illustrated-cover>.animated-zip-pull{width:15px;height:34px}.illustrated-cover>.animated-zip-pull:after{height:14px}.binder-motion-status{font-size:.7rem}}
+
+/* One visible animation control governs the card book and personal binder. */
+.collection-navigation{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:0 0 25px}
+.collection-navigation .collection-views{margin:0}.collection-navigation .motion-button{padding:10px 0}
+.toolbar .era-tabs{max-width:100%}
+.binder-animation-actions{display:flex;justify-content:flex-end;margin:0 0 5px}
+@media(max-width:700px){.collection-navigation{gap:10px;margin-bottom:22px}.collection-navigation .collection-views button{padding:10px 15px}.collection-navigation .motion-button{font-size:.65rem}.binder-animation-actions .binder-text-action{font-size:.72rem}}

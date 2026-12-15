@@ -11,7 +11,7 @@ const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let owned = new Set();
 try { const saved = JSON.parse(localStorage.getItem('greninja.collection.v1') || '[]'); owned=window.GreninjaBinder.restoreOwned(saved,cards); } catch {}
 let current = cards.find(c=>c.id===550258), era='All', filtered=cards, busy=false;
-let motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let motion = true;
 let toastTimer;
 
 let priceFeed=null,priceState='loading',priceBusy=false,activeVariantId=null,priceCheckedAt=null;
@@ -78,6 +78,6 @@ $('#refresh-prices').onclick=()=>refreshPrices({manual:true});
 $('a[download]').onclick=e=>{e.preventDefault();exportPrices()};
 setInterval(refreshPrices,30*60*1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPrices()});
-binder=window.GreninjaBinderView.create({layout:binderLayout,getOwned:()=>owned,escape:esc,image,applyImages,onToggle:collect,onBrowse:c=>{if(era!=='All'&&c.era!==era)setEra('All');go(c)},onExport:()=>$('#export-button').click()});
+binder=window.GreninjaBinderView.create({layout:binderLayout,getOwned:()=>owned,getMotion:()=>motion,escape:esc,image,applyImages,onToggle:collect,onBrowse:c=>{if(era!=='All'&&c.era!==era)setEra('All');go(c)},onExport:()=>$('#export-button').click()});
 renderPages(current);chrome();preload();requestAnimationFrame(scrollThumb);refreshPrices();if(location.hash==='#binder')binder.show();
 })();
