@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <base href="/greninja/">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <link rel="canonical" href="https://www.tritlekitchen.com/greninja/">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090c10">
+  <meta name="description" content="A personal Greninja collection flipbook. Explore 42 English card printings, track your collection, and open exact TCGplayer listings.">
+  <title>Greninja — The Shadow Collection</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="cards-data.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="./" aria-label="Greninja collection home"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 24 15 38 20 24 24 20 38 16 24 2 20 16 16Z"/><circle cx="20" cy="20" r="5"/></svg><span>THE SHADOW COLLECTION<small>A GRENINJA CARD ARCHIVE</small></span></a>
+    <div class="header-actions"><span id="collection-count" class="collection-count">0 / 42 collected</span><button class="text-button" id="index-button">Card index <span class="grid-icon" aria-hidden="true">▦</span></button></div>
+  </header>
+  <main>
+    <section class="intro"><div><p class="eyebrow">POKÉDEX #0658 · ENGLISH TCG</p><h1>Out of the shadows.<br><em>Into your collection.</em></h1></div><p class="intro-note">A little water. A little darkness.<br>Every page, a new discovery.<span>42 printings. One personal pursuit.</span></p></section>
+    <nav class="toolbar" aria-label="Collection filters"><div class="era-tabs" id="era-tabs"><button data-era="All" class="active" aria-pressed="true">All eras</button><button data-era="XY" aria-pressed="false">XY</button><button data-era="Sun & Moon" aria-pressed="false">Sun & Moon</button><button data-era="Sword & Shield" aria-pressed="false">Sword & Shield</button><button data-era="Scarlet & Violet" aria-pressed="false">Scarlet & Violet</button><button data-era="Mega Evolution" aria-pressed="false">Mega Evolution</button></div><button id="motion-button" class="motion-button" aria-pressed="true" title="Toggle page-turn animation">Page turn <span id="motion-status">ON</span></button></nav>
+    <section class="book-stage" aria-label="Greninja illustration flipbook">
+      <div class="ambient-orbit" aria-hidden="true"></div>
+      <div class="book" id="book"><div class="book-cover" aria-hidden="true"></div><div class="page page-left" id="left-page"></div><div class="page page-right" id="right-page"></div><div class="spine" aria-hidden="true"><i></i><i></i><i></i></div></div>
+      <div class="book-controls"><button id="previous" class="turn-button">Previous</button><div class="page-position"><span id="position">32 / 42</span><span class="muted">SWIPE OR USE YOUR ARROW KEYS</span></div><button id="next" class="turn-button next-button">Next page</button></div>
+    </section>
+    <section class="shelf" aria-label="Illustration thumbnails"><div class="shelf-heading"><p class="eyebrow">THE COLLECTION</p><span id="shelf-count">42 English printings</span></div><div class="filmstrip" id="filmstrip"></div></section>
+    <p class="notice">Market prices captured December 14, 2026 · USD · Prices and stock change. Open TCGplayer for current offers, finish, condition, shipping, and tax. TCGplayer listings are fixed-price seller offers.</p>
+  </main>
+  <footer><span>A personal collection, one card at a time.</span><div><a href="checklist.csv" download>Download price checklist</a><button id="export-button">Export my collection</button><button id="about-button">About this archive</button></div></footer>
+  <dialog id="index-dialog" class="index-dialog"><div class="dialog-top"><div><p class="eyebrow">FIND YOUR NEXT PAGE</p><h2>Card index</h2></div><button class="close-button" data-close="index-dialog" aria-label="Close card index">×</button></div><label class="search-label">Search by card, set, or number<input id="card-search" type="search" placeholder="Try “214”, “shiny”, or “BREAK”…" autocomplete="off"></label><p id="search-count" class="muted"></p><div id="index-grid" class="index-grid"></div></dialog>
+  <dialog id="zoom-dialog" class="zoom-dialog"><button class="close-button" data-close="zoom-dialog" aria-label="Close enlarged illustration">×</button><img id="zoom-image" alt=""><p id="zoom-caption"></p></dialog>
+  <dialog id="about-dialog" class="about-dialog"><button class="close-button" data-close="about-dialog" aria-label="Close archive information">×</button><p class="eyebrow">ABOUT THE ARCHIVE</p><h2>Made for the pursuit.</h2><p>This flipbook follows the 42 main English Greninja printings in your checklist, including Ash-Greninja, TAG TEAM, Radiant, V-UNION, and Mega cards. Different finishes and championship reprints are linked as collector variants where cataloged.</p><p>Prices are a dated TCGplayer Market Price snapshot, not a live feed or a guarantee of available stock. The exact product links lead to current seller offers.</p><p>Your collection checkmarks stay in this browser. Export your collection to keep a backup; they do not sync between devices.</p><p>Card artwork © Pokémon / Nintendo / Creatures / GAME FREAK. Images served by TCGplayer, with TCGdex and Pokémon TCG image sources as fallbacks. Independent personal collection site; not affiliated with Pokémon or TCGplayer.</p><a href="https://ninthpocket.com/pokemon/greninja" target="_blank" rel="noopener noreferrer">Illustration reference gallery</a></dialog>
+  <div class="sr-only" aria-live="polite" id="announcement"></div><div id="toast" role="status"></div>
+</body>
+</html>
