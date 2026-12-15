@@ -1,4 +1,4 @@
-// Verified TCGplayer product references. USD snapshot: December 14, 2026.
+// English printings and foil finishes. TCGplayer USD snapshot: December 14, 2026.
 window.CARDS = [
   {
     "id": 85903,
@@ -8,10 +8,31 @@ window.CARDS = [
     "era": "XY",
     "rarity": "CLASSIC PRINT",
     "price": 5.91,
-    "url": "https://www.tcgplayer.com/product/85903",
+    "url": "https://www.tcgplayer.com/product/85903?Language=English&Printing=Normal",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/85903.jpg",
     "fallback": "https://assets.tcgdex.net/en/xy/xy0/14/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 85903,
+    "finish": "Non-holo",
+    "printing": "Normal"
+  },
+  {
+    "id": "85903:holo",
+    "name": "Greninja",
+    "set": "Kalos Starter Set",
+    "number": "14/39",
+    "era": "XY",
+    "rarity": "CLASSIC PRINT",
+    "price": 17.81,
+    "url": "https://www.tcgplayer.com/product/85903?Language=English&Printing=Holofoil",
+    "image": "https://product-images.tcgplayer.com/fit-in/600x800/85903.jpg",
+    "fallback": "https://assets.tcgdex.net/en/xy/xy0/14/low.webp",
+    "variants": [],
+    "productId": 85903,
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "sharedScan": true,
+    "priceBasis": "Near Mint"
   },
   {
     "id": 85902,
@@ -21,7 +42,7 @@ window.CARDS = [
     "era": "XY",
     "rarity": "CLASSIC PRINT",
     "price": 13.76,
-    "url": "https://www.tcgplayer.com/product/85902",
+    "url": "https://www.tcgplayer.com/product/85902?Language=English&Printing=Holofoil",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/85902.jpg",
     "fallback": "https://assets.tcgdex.net/en/xy/xy1/41/low.webp",
     "variants": [
@@ -37,7 +58,46 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/481761",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 85902,
+    "finish": "Holofoil",
+    "printing": "Holofoil"
+  },
+  {
+    "id": "85902:reverse",
+    "name": "Greninja",
+    "set": "XY Base Set",
+    "number": "41/146",
+    "era": "XY",
+    "rarity": "CLASSIC PRINT",
+    "price": 13.26,
+    "url": "https://www.tcgplayer.com/product/85902?Language=English&Printing=Reverse%20Holofoil",
+    "image": "https://product-images.tcgplayer.com/fit-in/600x800/85902.jpg",
+    "fallback": "https://assets.tcgdex.net/en/xy/xy1/41/low.webp",
+    "variants": [],
+    "productId": 85902,
+    "finish": "Reverse Holofoil",
+    "printing": "Reverse Holofoil",
+    "sharedScan": true,
+    "priceBasis": "Near Mint"
+  },
+  {
+    "id": 141248,
+    "name": "Greninja",
+    "set": "XY Base Set",
+    "number": "41/146",
+    "era": "XY",
+    "rarity": "CLASSIC PRINT",
+    "price": 30.89,
+    "url": "https://www.tcgplayer.com/product/141248?Language=English&Printing=Holofoil",
+    "image": "https://product-images.tcgplayer.com/fit-in/600x800/141248.jpg",
+    "fallback": "https://product-images.tcgplayer.com/fit-in/600x800/85902.jpg",
+    "variants": [],
+    "productId": 141248,
+    "finish": "Cosmos Holo",
+    "printing": "Holofoil",
+    "priceBasis": "Near Mint",
+    "sharedScan": false
   },
   {
     "id": 96382,
@@ -50,7 +110,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/96382",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/96382.jpg",
     "fallback": "https://assets.tcgdex.net/en/xy/xyp/XY20/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 96382,
+    "finish": "Holofoil"
   },
   {
     "id": 96387,
@@ -63,7 +125,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/96387",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/96387.jpg",
     "fallback": "https://assets.tcgdex.net/en/xy/xyp/XY24/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 96387,
+    "finish": "Holofoil"
   },
   {
     "id": 111547,
@@ -73,7 +137,7 @@ window.CARDS = [
     "era": "XY",
     "rarity": "CLASSIC PRINT",
     "price": 3.47,
-    "url": "https://www.tcgplayer.com/product/111547",
+    "url": "https://www.tcgplayer.com/product/111547?Language=English&Printing=Normal",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/111547.jpg",
     "fallback": "https://assets.tcgdex.net/en/xy/xy9/40/low.webp",
     "variants": [
@@ -113,7 +177,46 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/481758",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 111547,
+    "finish": "Non-holo",
+    "printing": "Normal"
+  },
+  {
+    "id": "111547:reverse",
+    "name": "Greninja",
+    "set": "BREAKpoint",
+    "number": "40/122",
+    "era": "XY",
+    "rarity": "CLASSIC PRINT",
+    "price": 8.8,
+    "url": "https://www.tcgplayer.com/product/111547?Language=English&Printing=Reverse%20Holofoil",
+    "image": "https://product-images.tcgplayer.com/fit-in/600x800/111547.jpg",
+    "fallback": "https://assets.tcgdex.net/en/xy/xy9/40/low.webp",
+    "variants": [],
+    "productId": 111547,
+    "finish": "Reverse Holofoil",
+    "printing": "Reverse Holofoil",
+    "sharedScan": true,
+    "priceBasis": "Near Mint"
+  },
+  {
+    "id": 123469,
+    "name": "Greninja",
+    "set": "BREAKpoint",
+    "number": "40/122",
+    "era": "XY",
+    "rarity": "CLASSIC PRINT",
+    "price": 17.93,
+    "url": "https://www.tcgplayer.com/product/123469?Language=English&Printing=Holofoil",
+    "image": "https://product-images.tcgplayer.com/fit-in/600x800/123469.jpg",
+    "fallback": "https://product-images.tcgplayer.com/fit-in/600x800/111547.jpg",
+    "variants": [],
+    "productId": 123469,
+    "finish": "Cracked Ice Holo",
+    "printing": "Normal",
+    "priceBasis": "Near Mint",
+    "sharedScan": false
   },
   {
     "id": 111548,
@@ -133,7 +236,9 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/481762",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 111548,
+    "finish": "Holofoil"
   },
   {
     "id": 118871,
@@ -153,7 +258,9 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/141939",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 118871,
+    "finish": "Holofoil"
   },
   {
     "id": 126210,
@@ -166,7 +273,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/126210",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/126210.jpg",
     "fallback": "https://assets.tcgdex.net/en/xy/xyp/XY162/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 126210,
+    "finish": "Holofoil"
   },
   {
     "id": 165673,
@@ -179,7 +288,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/165673",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/165673.jpg",
     "fallback": "https://assets.tcgdex.net/en/sm/sm6/24/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 165673,
+    "finish": "Holofoil"
   },
   {
     "id": 165674,
@@ -192,7 +303,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/165674",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/165674.jpg",
     "fallback": "https://assets.tcgdex.net/en/sm/sm6/120/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 165674,
+    "finish": "Holofoil"
   },
   {
     "id": 165675,
@@ -205,7 +318,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/165675",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/165675.jpg",
     "fallback": "https://assets.tcgdex.net/en/sm/sm6/133/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 165675,
+    "finish": "Holofoil"
   },
   {
     "id": 186013,
@@ -218,7 +333,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/186013",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/186013.jpg",
     "fallback": "https://assets.tcgdex.net/en/sm/det1/9/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 186013,
+    "finish": "Holofoil"
   },
   {
     "id": 185250,
@@ -238,7 +355,9 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/185251",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 185250,
+    "finish": "Holofoil"
   },
   {
     "id": 189217,
@@ -248,10 +367,31 @@ window.CARDS = [
     "era": "Sun & Moon",
     "rarity": "CLASSIC PRINT",
     "price": 33.88,
-    "url": "https://www.tcgplayer.com/product/189217",
+    "url": "https://www.tcgplayer.com/product/189217?Language=English&Printing=Holofoil",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/189217.jpg",
     "fallback": "https://assets.tcgdex.net/en/sm/sm10/117/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 189217,
+    "finish": "Holofoil",
+    "printing": "Holofoil"
+  },
+  {
+    "id": "189217:reverse",
+    "name": "Greninja",
+    "set": "Unbroken Bonds",
+    "number": "117/214",
+    "era": "Sun & Moon",
+    "rarity": "CLASSIC PRINT",
+    "price": 35.48,
+    "url": "https://www.tcgplayer.com/product/189217?Language=English&Printing=Reverse%20Holofoil",
+    "image": "https://product-images.tcgplayer.com/fit-in/600x800/189217.jpg",
+    "fallback": "https://assets.tcgdex.net/en/sm/sm10/117/low.webp",
+    "variants": [],
+    "productId": 189217,
+    "finish": "Reverse Holofoil",
+    "printing": "Reverse Holofoil",
+    "sharedScan": true,
+    "priceBasis": "Near Mint"
   },
   {
     "id": 188405,
@@ -264,7 +404,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/188405",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/188405.jpg",
     "fallback": "https://assets.tcgdex.net/en/sm/sm10/107/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 188405,
+    "finish": "Holofoil"
   },
   {
     "id": 189309,
@@ -277,7 +419,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/189309",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/189309.jpg",
     "fallback": "https://assets.tcgdex.net/en/sm/sm10/200/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 189309,
+    "finish": "Holofoil"
   },
   {
     "id": 189310,
@@ -290,7 +434,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/189310",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/189310.jpg",
     "fallback": "https://assets.tcgdex.net/en/sm/sm10/201/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 189310,
+    "finish": "Holofoil"
   },
   {
     "id": 189312,
@@ -303,7 +449,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/189312",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/189312.jpg",
     "fallback": "https://assets.tcgdex.net/en/sm/sm10/222/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 189312,
+    "finish": "Holofoil"
   },
   {
     "id": 197797,
@@ -316,7 +464,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/197797",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/197797.jpg",
     "fallback": "https://assets.tcgdex.net/en/sm/sma/SV56/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 197797,
+    "finish": "Holofoil"
   },
   {
     "id": 248731,
@@ -329,7 +479,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/248731",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/248731.jpg",
     "fallback": "https://assets.tcgdex.net/en/swsh/swshp/SWSH144/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 248731,
+    "finish": "Holofoil"
   },
   {
     "id": 248887,
@@ -349,7 +501,9 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/250251",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 248887,
+    "finish": "Holofoil"
   },
   {
     "id": 248888,
@@ -362,7 +516,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/248888",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/248888.jpg",
     "fallback": "https://assets.tcgdex.net/en/swsh/swshp/SWSH156/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 248888,
+    "finish": "Holofoil"
   },
   {
     "id": 248889,
@@ -375,7 +531,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/248889",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/248889.jpg",
     "fallback": "https://assets.tcgdex.net/en/swsh/swshp/SWSH157/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 248889,
+    "finish": "Holofoil"
   },
   {
     "id": 248890,
@@ -388,7 +546,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/248890",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/248890.jpg",
     "fallback": "https://assets.tcgdex.net/en/swsh/swshp/SWSH158/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 248890,
+    "finish": "Holofoil"
   },
   {
     "id": 253223,
@@ -408,7 +568,9 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/559103",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 253223,
+    "finish": "Holofoil"
   },
   {
     "id": 272246,
@@ -464,7 +626,9 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/637534",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 272246,
+    "finish": "Holofoil"
   },
   {
     "id": 485845,
@@ -477,7 +641,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/485845",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/485845.jpg",
     "fallback": "https://images.pokemontcg.io/swshp/SWSH305.png",
-    "variants": []
+    "variants": [],
+    "productId": 485845,
+    "finish": "Non-holo"
   },
   {
     "id": 518878,
@@ -490,7 +656,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/518878",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/518878.jpg",
     "fallback": "https://assets.tcgdex.net/en/sv/svp/054/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 518878,
+    "finish": "Holofoil"
   },
   {
     "id": 562018,
@@ -503,7 +671,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/562018",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/562018.jpg",
     "fallback": "https://assets.tcgdex.net/en/sv/svp/132/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 562018,
+    "finish": "Holofoil"
   },
   {
     "id": 550150,
@@ -529,7 +699,9 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/616824",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 550150,
+    "finish": "Holofoil"
   },
   {
     "id": 550242,
@@ -542,7 +714,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/550242",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/550242.jpg",
     "fallback": "https://assets.tcgdex.net/en/sv/sv06/198/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 550242,
+    "finish": "Holofoil"
   },
   {
     "id": 550258,
@@ -555,7 +729,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/550258",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/550258.jpg",
     "fallback": "https://assets.tcgdex.net/en/sv/sv06/214/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 550258,
+    "finish": "Holofoil"
   },
   {
     "id": 567267,
@@ -581,7 +757,9 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/664057",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 567267,
+    "finish": "Holofoil"
   },
   {
     "id": 704879,
@@ -601,7 +779,9 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/704880",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 704879,
+    "finish": "Holofoil"
   },
   {
     "id": 693515,
@@ -614,7 +794,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/693515",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/693515.jpg",
     "fallback": "https://assets.tcgdex.net/en/me/me04/022/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 693515,
+    "finish": "Holofoil"
   },
   {
     "id": 693516,
@@ -627,7 +809,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/693516",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/693516.jpg",
     "fallback": "https://assets.tcgdex.net/en/me/me04/100/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 693516,
+    "finish": "Holofoil"
   },
   {
     "id": 693517,
@@ -640,7 +824,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/693517",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/693517.jpg",
     "fallback": "https://assets.tcgdex.net/en/me/me04/116/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 693517,
+    "finish": "Holofoil"
   },
   {
     "id": 693518,
@@ -653,7 +839,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/693518",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/693518.jpg",
     "fallback": "https://assets.tcgdex.net/en/me/me04/122/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 693518,
+    "finish": "Holofoil"
   },
   {
     "id": 713268,
@@ -673,7 +861,9 @@ window.CARDS = [
         "url": "https://www.tcgplayer.com/product/713269",
         "status": "Listings available"
       }
-    ]
+    ],
+    "productId": 713268,
+    "finish": "Holofoil"
   },
   {
     "id": 696676,
@@ -686,7 +876,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/696676",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/696676.jpg",
     "fallback": "https://assets.tcgdex.net/en/me/30th/021/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 696676,
+    "finish": "Holofoil"
   },
   {
     "id": 716230,
@@ -699,7 +891,9 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/716230",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/716230.jpg",
     "fallback": "https://assets.tcgdex.net/en/me/30th/148/low.webp",
-    "variants": []
+    "variants": [],
+    "productId": 716230,
+    "finish": "Holofoil"
   },
   {
     "id": 716162,
@@ -712,6 +906,8 @@ window.CARDS = [
     "url": "https://www.tcgplayer.com/product/716162",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/716162.jpg",
     "fallback": "https://images.scrydex.com/pokemon/me55c-41/small",
-    "variants": []
+    "variants": [],
+    "productId": 716162,
+    "finish": "Holofoil"
   }
 ];
