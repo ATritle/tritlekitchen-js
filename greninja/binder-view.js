@@ -20,7 +20,7 @@
    return '<section class="binder-leaf" aria-label="Binder page '+number+'"><div class="leaf-heading"><span>THE SHADOW COLLECTION</span><span>'+count+' / '+entries.filter(Boolean).length+' collected</span></div><div class="pocket-grid">'+entries.map((e,i)=>pocket(e,i,number)).join('')+'</div><div class="leaf-footer"><span>9 POCKETS · SIDE LOADING</span><span>PAGE '+String(number).padStart(2,'0')+'</span></div></section>';
   }
   function render({force=false}={}){
-   if(lifecycleBusy&&!force)return;
+   if((lifecycleBusy||turning)&&!force)return;
    const count=layout.entries.filter(e=>getOwned().has(e.card.id)).length;
    $('#binder-count').textContent=count+' / '+layout.entries.length+' collected';
    $('#binder-progress').value=count;$('#binder-progress').max=layout.entries.length;
@@ -35,7 +35,7 @@
    applyImages($('#binder-pages'));
   }
   function setView(isBinder){
-   if(lifecycleBusy)return;
+   if(lifecycleBusy||turning)return;
    active=isBinder;$('#catalog-view').hidden=isBinder;$('#binder-view').hidden=!isBinder;
    history.replaceState(null,'',location.pathname+location.search+(isBinder?'#binder':''));
    $('#binder-tab').setAttribute('aria-pressed',String(isBinder));
@@ -43,13 +43,13 @@
    if(isBinder)render();
   }
   function show(id){
-   if(lifecycleBusy)return;
+   if(lifecycleBusy||turning)return;
    const entry=layout.locate(id);
    if(entry){selected=entry.card.id;firstPage=align(entry.page);opened=true}
    setView(true);
   }
   function detail(id){
-   if(lifecycleBusy)return;
+   if(lifecycleBusy||turning)return;
    const entry=layout.locate(id);if(!entry)return;
    detailId=entry.card.id;const c=entry.card,collected=getOwned().has(c.id);
    $('#binder-detail-body').innerHTML='<div class="binder-detail-art">'+image(c,'loading="eager"')+'</div><div><p class="eyebrow">'+place(entry)+' · Slot '+entry.slot+'</p><h2 id="binder-detail-title">'+esc(c.name)+'</h2><p>'+esc(c.set+' · '+c.number)+'</p><p class="finish-badge">'+esc(c.finish)+'</p><p class="binder-detail-state">'+(collected?'In your binder':'Empty pocket · still to collect')+'</p><button id="binder-detail-toggle" class="binder-action">'+(collected?'Remove from collection':'Mark as collected')+'</button><button id="binder-detail-browse" class="binder-text-action">View illustration &amp; price →</button></div>';
@@ -58,16 +58,53 @@
    $('#binder-detail-browse').onclick=()=>{$('#binder-card-dialog').close();setView(false);onBrowse(c)};
    if(!$('#binder-card-dialog').open)$('#binder-card-dialog').showModal();
   }
-  async function turn(direction){
-   const target=firstPage+direction*step();if(lifecycleBusy||turning||target<1||target>layout.pageCount)return;
-   turning=true;$('#binder-previous').disabled=true;$('#binder-next').disabled=true;
-   const pages=$('#binder-pages');
-   if(getMotion()){
-    try{await pages.animate([{opacity:1,transform:'perspective(1400px) rotateY(0deg)'},{opacity:.15,transform:'perspective(1400px) rotateY('+(-direction*9)+'deg)'}],{duration:180,easing:'ease-in'}).finished}catch{}
+  async function turn(direction,targetPage){
+   const target=targetPage??firstPage+direction*step();
+   if(lifecycleBusy||turning||target<1||target>layout.pageCount)return;
+   if(target===firstPage){$('#binder-page-select').value=String(firstPage);return}
+   if(!getMotion()){firstPage=target;selected=null;render();$('#binder-announcement').textContent=$('#binder-position').textContent;return}
+   turning=true;
+   const pages=$('#binder-pages'),single=mobile.matches,forward=target>firstPage;
+   const controls=['#binder-previous','#binder-next','#binder-page-select','#binder-zip','#binder-replay','#catalog-tab','#binder-tab','#index-button','#motion-button'].map(selector=>$(selector));
+   const disabled=controls.map(control=>control.disabled);
+   controls.forEach(control=>control.disabled=true);
+   pages.setAttribute('aria-busy','true');pages.inert=true;pages.dataset.turnDirection=forward?'forward':'backward';
+   pages.style.height=pages.offsetHeight+'px';
+   const gutter=single?0:(parseFloat(getComputedStyle(pages).columnGap)||20)/2;
+   const sheet=document.createElement('div');
+   sheet.className='binder-turn-sheet '+(single?'single ':'' )+(forward?'forward':'backward');
+   sheet.setAttribute('aria-hidden','true');sheet.inert=true;sheet.style.setProperty('--turn-gutter',gutter+'px');
+   let front,back,startAngle,endAngle;
+   if(single){
+    front=page(forward?firstPage:target);back=page(forward?target:firstPage);
+    startAngle=forward?0:-180;endAngle=forward?-180:0;
+    if(forward)pages.innerHTML=page(target);
+   }else{
+    front=page(forward?firstPage+1:firstPage);back=page(forward?target:target+1);
+    startAngle=0;endAngle=forward?-180:180;
+    const leaves=pages.querySelectorAll(':scope > .binder-leaf');
+    leaves[forward?1:0].outerHTML=page(forward?target+1:target);
    }
-   firstPage=target;selected=null;turning=false;render();
-   if(getMotion())pages.animate([{opacity:.15,transform:'perspective(1400px) rotateY('+(direction*9)+'deg)'},{opacity:1,transform:'perspective(1400px) rotateY(0deg)'}],{duration:240,easing:'ease-out'});
-   $('#binder-announcement').textContent=$('#binder-position').textContent;
+   sheet.innerHTML='<div class="binder-turn-face front">'+front+'<span class="binder-turn-light"></span></div><div class="binder-turn-face back">'+back+'<span class="binder-turn-light"></span></div>';
+   pages.append(sheet);applyImages(pages);
+   const duration=single?950:1100;
+   let animation;const lights=[];
+   try{
+    animation=sheet.animate([
+     {transform:'rotateY('+startAngle+'deg)'},
+     {transform:'rotateY('+(startAngle+endAngle)/2+'deg)',offset:.5},
+     {transform:'rotateY('+endAngle+'deg)'}
+    ],{duration,easing:'cubic-bezier(.35,.12,.24,1)',fill:'forwards'});
+    sheet.querySelectorAll('.binder-turn-light').forEach(light=>lights.push(light.animate([{opacity:0},{opacity:.7,offset:.45},{opacity:0}],{duration,easing:'ease-in-out',fill:'forwards'})));
+    await animation.finished;
+   }catch(error){console.warn('Page turn interrupted; showing the requested page.',error)}
+   finally{
+    firstPage=align(target);selected=null;turning=false;
+    animation?.cancel();lights.forEach(light=>light.cancel());sheet.remove();
+    pages.style.height='';pages.inert=false;pages.removeAttribute('aria-busy');delete pages.dataset.turnDirection;
+    controls.forEach((control,i)=>control.disabled=disabled[i]);render();
+    $('#binder-announcement').textContent=$('#binder-position').textContent;
+   }
   }
   $('#binder-tab').onclick=()=>show();$('#catalog-tab').onclick=()=>setView(false);
   function setPhase(phase){
@@ -131,7 +168,7 @@
   $('#binder-unzip').onclick=()=>changeBinder(true);
   $('#binder-zip').onclick=()=>changeBinder(false);
   $('#binder-previous').onclick=()=>turn(-1);$('#binder-next').onclick=()=>turn(1);
-  $('#binder-page-select').onchange=e=>{firstPage=align(Number(e.target.value));selected=null;render()};
+  $('#binder-page-select').onchange=e=>{const target=align(Number(e.target.value));turn(target>firstPage?1:-1,target)};
   $('#binder-backup').onclick=onExport;
   $('#binder-pages').onclick=e=>{const button=e.target.closest('[data-binder-card]');if(button)detail(button.dataset.binderCard)};
   $('#binder-card-close').onclick=()=>{$('#binder-card-dialog').close();const target=[...$('#binder-pages').querySelectorAll('[data-binder-card]')].find(b=>String(b.dataset.binderCard)===String(detailId));target?.focus()};
