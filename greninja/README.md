@@ -49,3 +49,8 @@ The binder now animates its full lifecycle. The zipper pull follows the three ou
 Replay opening in binder view enables Page turn if needed and plays the opening sequence; if the binder is open, it closes and reopens in order. Binder motion uses the same explicit Page turn setting instead of independently checking the device preference.
 
 Binder page navigation uses a physical two-sided sleeve: forward turns lift the right page, reveal the next left page on its back, and expose the next right page beneath. Backward turns reverse the hinge and faces. On mobile, the single page turns around its left edge. Page jumps use the same motion. Pages keep full opacity throughout; only sleeve lighting changes. Controls and background refresh rendering wait for the turn to finish, and Page turn OFF changes pages immediately.
+
+## Sealed-product origins
+
+sources.js maps each exact card/finish and collector-version product to its original booster, deck, box or event distribution. The same source component appears in the flip book, binder detail and collector-version dialog. Direct TCGplayer sealed-product pages are preferred; catalog searches are labeled Search TCGplayer. Event-only versions have no misleading retail-pack link. These static origin records are separate from daily prices. Research date: December 17, 2026.
+

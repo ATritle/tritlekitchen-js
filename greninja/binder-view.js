@@ -52,7 +52,7 @@
    if(lifecycleBusy||turning)return;
    const entry=layout.locate(id);if(!entry)return;
    detailId=entry.card.id;const c=entry.card,collected=getOwned().has(c.id);
-   $('#binder-detail-body').innerHTML='<div class="binder-detail-art">'+image(c,'loading="eager"')+'</div><div><p class="eyebrow">'+place(entry)+' · Slot '+entry.slot+'</p><h2 id="binder-detail-title">'+esc(c.name)+'</h2><p>'+esc(c.set+' · '+c.number)+'</p><p class="finish-badge">'+esc(c.finish)+'</p><p class="binder-detail-state">'+(collected?'In your binder':'Empty pocket · still to collect')+'</p><button id="binder-detail-toggle" class="binder-action">'+(collected?'Remove from collection':'Mark as collected')+'</button><button id="binder-detail-browse" class="binder-text-action">View illustration &amp; price →</button></div>';
+   $('#binder-detail-body').innerHTML='<div class="binder-detail-art">'+image(c,'loading="eager"')+'</div><div><p class="eyebrow">'+place(entry)+' · Slot '+entry.slot+'</p><h2 id="binder-detail-title">'+esc(c.name)+'</h2><p>'+esc(c.set+' · '+c.number)+'</p><p class="finish-badge">'+esc(c.finish)+'</p><p class="binder-detail-state">'+(collected?'In your binder':'Empty pocket · still to collect')+'</p><button id="binder-detail-toggle" class="binder-action">'+(collected?'Remove from collection':'Mark as collected')+'</button><button id="binder-detail-browse" class="binder-text-action">View illustration &amp; price →</button>'+window.GreninjaSources.render(c)+'</div>';
    applyImages($('#binder-detail-body'));
    $('#binder-detail-toggle').onclick=()=>{onToggle(c.id);detail(c.id);$('#binder-detail-toggle').focus()};
    $('#binder-detail-browse').onclick=()=>{$('#binder-card-dialog').close();setView(false);onBrowse(c)};
