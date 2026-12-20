@@ -319,7 +319,8 @@ window.CARDS = [
     "price": 215.08,
     "url": "https://www.tcgplayer.com/product/111531",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/111531.jpg",
-    "fallback": "https://tcgplayer-cdn.tcgplayer.com/product/111531_400w.jpg"
+    "fallback": "https://tcgplayer-cdn.tcgplayer.com/product/111531_400w.jpg",
+    "snapshotAt": "2026-12-19T20:06:21.000Z"
   },
   {
     "id": 118871,
@@ -976,7 +977,8 @@ window.CARDS = [
     "price": 2.83,
     "url": "https://www.tcgplayer.com/product/693491",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/693491.jpg",
-    "fallback": "https://tcgplayer-cdn.tcgplayer.com/product/693491_400w.jpg"
+    "fallback": "https://tcgplayer-cdn.tcgplayer.com/product/693491_400w.jpg",
+    "snapshotAt": "2026-12-19T20:06:21.000Z"
   },
   {
     "id": 693516,
@@ -1109,7 +1111,8 @@ window.CARDS = [
     "price": 31.72,
     "url": "https://www.tcgplayer.com/product/712954",
     "image": "https://product-images.tcgplayer.com/fit-in/600x800/712954.jpg",
-    "fallback": "https://tcgplayer-cdn.tcgplayer.com/product/712954_400w.jpg"
+    "fallback": "https://tcgplayer-cdn.tcgplayer.com/product/712954_400w.jpg",
+    "snapshotAt": "2026-12-19T20:06:21.000Z"
   },
   {
     "id": 716162,

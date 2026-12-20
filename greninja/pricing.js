@@ -1,7 +1,7 @@
 (function(root){
  'use strict';
  function quote(item,feed,now=Date.now()){
-  if(!feed){return {value:item.price??null,asOf:'2026-12-14T00:00:00.000Z',saved:true,stale:true,missing:item.price==null}}
+  if(!feed){return {value:item.price??null,asOf:item.snapshotAt||'2026-12-14T00:00:00.000Z',saved:true,stale:true,missing:item.price==null}}
   const row=feed.prices?.[item.pricingKey];
   const amount=row?.marketPrice;
   const value=typeof amount==='number'&&Number.isFinite(amount)&&amount>=0?amount:null;
