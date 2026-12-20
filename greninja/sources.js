@@ -67,6 +67,25 @@
       }
     ]
   },
+  "111531": {
+    "label": "Random pack pull",
+    "type": "random",
+    "origin": "BREAKpoint booster packs",
+    "note": "Random pull from English BREAKpoint boosters. Only the secret rare 123/122 artwork has this Greninja cameo; other Gyarados-EX artworks are different.",
+    "reference": "https://bulbapedia.bulbagarden.net/wiki/Gyarados-EX_(BREAKpoint_26)",
+    "products": [
+      {
+        "name": "BREAKpoint Booster Pack",
+        "url": "https://www.tcgplayer.com/product/111279",
+        "kind": "product"
+      },
+      {
+        "name": "BREAKpoint Elite Trainer Box",
+        "url": "https://www.tcgplayer.com/product/111280",
+        "kind": "product"
+      }
+    ]
+  },
   "111547": {
     "label": "Random pack pull",
     "type": "random",
@@ -848,6 +867,25 @@
     "reference": "https://bulbapedia.bulbagarden.net/wiki/Radiant_Greninja_(Astral_Radiance_46)",
     "products": []
   },
+  "693491": {
+    "label": "Random pack pull",
+    "type": "random",
+    "origin": "Chaos Rising booster packs",
+    "note": "Random illustration-rare pull from English Chaos Rising boosters. The regular Frogadier 021/086 has different artwork and does not qualify for this cameo page.",
+    "reference": "https://bulbapedia.bulbagarden.net/wiki/Frogadier_(Chaos_Rising_21)",
+    "products": [
+      {
+        "name": "Chaos Rising Booster Pack",
+        "url": "https://www.tcgplayer.com/product/684446",
+        "kind": "product"
+      },
+      {
+        "name": "Chaos Rising Booster Bundle",
+        "url": "https://www.tcgplayer.com/product/684456",
+        "kind": "product"
+      }
+    ]
+  },
   "693515": {
     "label": "Random pack pull",
     "type": "random",
@@ -967,6 +1005,25 @@
       {
         "name": "Mega Greninja ex Premium Collection",
         "url": "https://www.tcgplayer.com/product/690660",
+        "kind": "product"
+      }
+    ]
+  },
+  "712954": {
+    "label": "Random pack pull",
+    "type": "random",
+    "origin": "30th Celebration booster packs",
+    "note": "Random special-illustration-rare pull from English 30th Celebration boosters. Other Pikachu ex artworks should not be substituted for 150/128.",
+    "reference": "https://dexli.st/cards/en/me55-150",
+    "products": [
+      {
+        "name": "30th Celebration Booster Pack",
+        "url": "https://www.tcgplayer.com/product/696613",
+        "kind": "product"
+      },
+      {
+        "name": "30th Celebration Booster Bundle",
+        "url": "https://www.tcgplayer.com/product/704171",
         "kind": "product"
       }
     ]
@@ -1102,6 +1159,30 @@
         "kind": "product"
       }
     ]
+  },
+  "art-academy-ashley": {
+    "label": "Contest prize",
+    "type": "event",
+    "origin": "2015 Pokémon Art Academy Competition — Ashley’s winner cards",
+    "note": "The winning artist received 100 printed copies. This English, unnumbered, non-holo card was never included in retail packs, tins or boxes. TCGplayer search is provided because no matching priced catalog entry was verified.",
+    "reference": "https://www.landrypop.com/auctions/2025/08/evolution-25-years-of-pokemon-grails/203",
+    "products": []
+  },
+  "mep120-game-on": {
+    "label": "Event exclusive",
+    "type": "event",
+    "origin": "2025–26 Asia Championship Series rewards — English Pokémon Game On! stamp",
+    "note": "Awarded to eligible players with at least 30 League Points, collected at Season 2 or later Ultra Ball League events in their own region. This is an English regional promo, not a retail booster pull.",
+    "reference": "https://asia.pokemon-card.com/my/archives/8170/",
+    "products": []
+  },
+  "mep120-ace": {
+    "label": "Ace Trainer reward",
+    "type": "event",
+    "origin": "2026 Ace Trainer Rewards — English Ace Trainer stamp",
+    "note": "Announced for eligible 2026-season Ace Trainers with at least 200 Championship Points. Physical reward distribution was scheduled by January 31, 2027; do not assume ordinary retail availability or substitute the earlier MEP028 artwork.",
+    "reference": "https://www.pokemon.com/us/news/2026-ace-trainer-rewards-update-2026-celebratory-fanfare-revealed",
+    "products": []
   }
 };
  const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

@@ -1,4 +1,4 @@
-// Exact product and printing keys for automatic daily market pricing.
+// Exact card, finish and cameo identities; prices sync separately.
 window.CARDS = [
   {
     "id": 85903,
@@ -147,6 +147,31 @@ window.CARDS = [
     "pricingKey": "96387|Holofoil"
   },
   {
+    "id": "art-academy-ashley",
+    "name": "Pikachu (Ashley)",
+    "set": "Pokémon Art Academy Competition",
+    "number": "Unnumbered · 2015",
+    "era": "XY",
+    "rarity": "ILLUSTRATION CONTEST PRIZE",
+    "finish": "Non-holo",
+    "printing": "Normal",
+    "price": null,
+    "productId": null,
+    "pricingKey": "art-academy-ashley|Normal",
+    "url": "https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q=Pikachu%20Ashley%20Art%20Academy&view=grid",
+    "listingType": "search",
+    "image": "assets/cameos/pikachu-ashley.jpg",
+    "fallback": "https://pokumon.com/wp-content/uploads/2021/07/EN_U112AshleyUnnumbered.jpg",
+    "imageSource": "https://pokumon.com/card/ashley-pikachu-pokemon-art-academy-competition-2015-unnumbered/",
+    "imageCredit": "Pokumon reference",
+    "cameo": {
+      "form": "Greninja",
+      "note": "Greninja stands on the stage at the left, behind Pikachu, in Ashley’s kabuki-themed winning illustration.",
+      "reference": "https://pokumon.com/card/ashley-pikachu-pokemon-art-academy-competition-2015-unnumbered/"
+    },
+    "variants": []
+  },
+  {
     "id": 111547,
     "name": "Greninja",
     "set": "BREAKpoint",
@@ -272,6 +297,29 @@ window.CARDS = [
     "finish": "Holofoil",
     "printing": "Holofoil",
     "pricingKey": "111548|Holofoil"
+  },
+  {
+    "id": 111531,
+    "name": "Gyarados-EX",
+    "set": "BREAKpoint",
+    "number": "123/122",
+    "era": "XY",
+    "rarity": "SECRET RARE",
+    "groupId": 1701,
+    "cameo": {
+      "form": "Greninja",
+      "note": "Greninja appears beside Gyarados at the lower left; Manaphy is visible on the right.",
+      "reference": "https://bulbapedia.bulbagarden.net/wiki/Gyarados-EX_(BREAKpoint_26)"
+    },
+    "variants": [],
+    "productId": 111531,
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "111531|Holofoil",
+    "price": 215.08,
+    "url": "https://www.tcgplayer.com/product/111531",
+    "image": "https://product-images.tcgplayer.com/fit-in/600x800/111531.jpg",
+    "fallback": "https://tcgplayer-cdn.tcgplayer.com/product/111531_400w.jpg"
   },
   {
     "id": 118871,
@@ -908,6 +956,29 @@ window.CARDS = [
     "pricingKey": "693515|Holofoil"
   },
   {
+    "id": 693491,
+    "name": "Frogadier",
+    "set": "Chaos Rising",
+    "number": "089/086",
+    "era": "Mega Evolution",
+    "rarity": "ILLUSTRATION RARE",
+    "groupId": 24655,
+    "cameo": {
+      "form": "Mega Greninja",
+      "note": "Part of Mega Greninja is visible in the connected artwork. This illustration joins Froakie 088/086 and Mega Greninja ex 116/086 to form a panorama.",
+      "reference": "https://bulbapedia.bulbagarden.net/wiki/Frogadier_(Chaos_Rising_21)"
+    },
+    "variants": [],
+    "productId": 693491,
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "693491|Holofoil",
+    "price": 2.83,
+    "url": "https://www.tcgplayer.com/product/693491",
+    "image": "https://product-images.tcgplayer.com/fit-in/600x800/693491.jpg",
+    "fallback": "https://tcgplayer-cdn.tcgplayer.com/product/693491_400w.jpg"
+  },
+  {
     "id": 693516,
     "name": "Mega Greninja ex",
     "set": "Chaos Rising",
@@ -1018,6 +1089,29 @@ window.CARDS = [
     "pricingKey": "716230|Holofoil"
   },
   {
+    "id": 712954,
+    "name": "Pikachu ex",
+    "set": "30th Celebration",
+    "number": "150/128",
+    "era": "Mega Evolution",
+    "rarity": "SPECIAL ILLUSTRATION RARE",
+    "groupId": 24722,
+    "cameo": {
+      "form": "Greninja",
+      "note": "Greninja appears at the right, behind Pikachu, among the Pokémon celebrating under the fireworks.",
+      "reference": "https://dexli.st/cards/en/me55-150"
+    },
+    "variants": [],
+    "productId": 712954,
+    "finish": "Holofoil",
+    "printing": "Holofoil",
+    "pricingKey": "712954|Holofoil",
+    "price": 31.72,
+    "url": "https://www.tcgplayer.com/product/712954",
+    "image": "https://product-images.tcgplayer.com/fit-in/600x800/712954.jpg",
+    "fallback": "https://tcgplayer-cdn.tcgplayer.com/product/712954_400w.jpg"
+  },
+  {
     "id": 716162,
     "name": "Greninja BREAK",
     "set": "30th Celebration Classic Collection",
@@ -1033,5 +1127,40 @@ window.CARDS = [
     "finish": "Holofoil",
     "printing": "Holofoil",
     "pricingKey": "716162|Holofoil"
+  },
+  {
+    "id": "mep120-game-on",
+    "name": "Celebratory Fanfare",
+    "set": "ME Promos",
+    "number": "MEP120",
+    "era": "Mega Evolution",
+    "rarity": "REGIONAL EVENT PROMO",
+    "finish": "Holofoil · Game On! stamp",
+    "printing": "Holofoil",
+    "price": null,
+    "productId": null,
+    "pricingKey": "mep120-game-on|Holofoil",
+    "url": "https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q=Celebratory%20Fanfare%20120%20Pokemon%20Game%20On&view=grid",
+    "listingType": "search",
+    "image": "assets/cameos/celebratory-fanfare-120.png",
+    "fallback": "https://asia.pokemon-card.com/my/wp-content/uploads/sites/6/2026/08/eng_news_card_120mp.png",
+    "imageSource": "https://asia.pokemon-card.com/my/archives/8170/",
+    "imageCredit": "Official Pokémon reference",
+    "cameo": {
+      "form": "Mega Greninja",
+      "note": "Mega Greninja appears near the top of the 2026 artwork alongside Mega Lucario. This page shows the English Pokémon Game On! stamped promo; the Ace Trainer version shares the illustration.",
+      "reference": "https://asia.pokemon-card.com/my/archives/8170/"
+    },
+    "variants": [
+      {
+        "id": "mep120-ace",
+        "label": "Celebratory Fanfare MEP120 · Ace Trainer stamp",
+        "price": null,
+        "url": "https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q=Celebratory%20Fanfare%20120%20Ace%20Trainer&view=grid",
+        "pricingKey": "mep120-ace|Holofoil",
+        "listingType": "search",
+        "status": "2026 season reward · distribution scheduled by January 31, 2027"
+      }
+    ]
   }
 ];

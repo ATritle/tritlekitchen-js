@@ -432,6 +432,24 @@
       "subTypeName": "Holofoil",
       "groupId": 24837,
       "name": "Greninja BREAK"
+    },
+    {
+      "productId": 111531,
+      "subTypeName": "Holofoil",
+      "groupId": 1701,
+      "name": "Gyarados-EX · Greninja cameo"
+    },
+    {
+      "productId": 693491,
+      "subTypeName": "Holofoil",
+      "groupId": 24655,
+      "name": "Frogadier · Greninja cameo"
+    },
+    {
+      "productId": 712954,
+      "subTypeName": "Holofoil",
+      "groupId": 24722,
+      "name": "Pikachu ex · Greninja cameo"
     }
   ]
 }

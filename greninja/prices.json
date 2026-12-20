@@ -5,7 +5,7 @@
   "source": "TCGplayer Market Price",
   "sourceUrl": "https://tcgcsv.com/",
   "sourceUpdatedAt": "2026-12-19T20:06:21.000Z",
-  "fetchedAt": "2026-12-19T23:59:27.655Z",
+  "fetchedAt": "2026-12-20T18:42:34.341Z",
   "prices": {
     "85903|Normal": {
       "productId": 85903,
@@ -509,6 +509,27 @@
       "subTypeName": "Holofoil",
       "marketPrice": 5.43,
       "lowPrice": 5,
+      "asOf": "2026-12-19T20:06:21.000Z"
+    },
+    "111531|Holofoil": {
+      "productId": 111531,
+      "subTypeName": "Holofoil",
+      "marketPrice": 215.08,
+      "lowPrice": 130,
+      "asOf": "2026-12-19T20:06:21.000Z"
+    },
+    "693491|Holofoil": {
+      "productId": 693491,
+      "subTypeName": "Holofoil",
+      "marketPrice": 2.83,
+      "lowPrice": 1.2,
+      "asOf": "2026-12-19T20:06:21.000Z"
+    },
+    "712954|Holofoil": {
+      "productId": 712954,
+      "subTypeName": "Holofoil",
+      "marketPrice": 31.72,
+      "lowPrice": 32,
       "asOf": "2026-12-19T20:06:21.000Z"
     }
   }

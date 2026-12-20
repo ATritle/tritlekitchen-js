@@ -10,13 +10,13 @@ Artwork copyright Pokémon / Nintendo / Creatures / GAME FREAK. Independent pers
 
 ## Foil finish pages
 
-The flipbook has 48 individually collectible pages: the original 42 printings plus Kalos Starter Set Holofoil, XY Reverse Holofoil and Cosmos Holo, BREAKpoint Reverse Holofoil and Cracked Ice Holo, and Unbroken Bonds Reverse Holofoil. The 26 collector links remain grouped with their original cards. Existing collection IDs and local storage marks are preserved.
+The flipbook has 53 individually collectible pages: five English cameo artworks plus the original 42 printings plus Kalos Starter Set Holofoil, XY Reverse Holofoil and Cosmos Holo, BREAKpoint Reverse Holofoil and Cracked Ice Holo, and Unbroken Bonds Reverse Holofoil. The 27 collector links remain grouped with their original cards. Existing collection IDs and local storage marks are preserved.
 
 Six foil pages use unmodified, finish-specific reference photos/scans in assets/finishes. IMAGE-SOURCES.md records the sources, also linked in the UI. Compare finishes opens matching printings side by side. Lighting, swirls, and condition vary between copies. Reference photos demonstrate printed patterns and do not show current TCGplayer seller inventory. Catalog art remains the fallback if a reference cannot load. Photo rights belong to their respective sources.
 
 ## Automatic daily pricing
 
-prices.json contains 72 exact product-and-printing keys. Market prices come from the daily TCGCSV copy of TCGplayer data, not a direct live TCGplayer API connection. They aggregate conditions and are not guaranteed Near Mint offers. Missing prices are shown as unavailable. The UI shows source timestamps and flags feeds older than 48 hours. If the price file cannot load, dated saved snapshots are clearly labeled.
+prices.json contains 75 exact product-and-printing keys. Market prices come from the daily TCGCSV copy of TCGplayer data, not a direct live TCGplayer API connection. They aggregate conditions and are not guaranteed Near Mint offers. Missing prices are shown as unavailable. The UI shows source timestamps and flags feeds older than 48 hours. If the price file cannot load, dated saved snapshots are clearly labeled.
 
 .github/workflows/greninja-prices.yml runs daily at 21:37 UTC and supports manual dispatch. tools/update-greninja-prices.mjs checks the provider timestamp first, downloads only the configured groups after a new source update, and writes atomically after all groups succeed. A failed update retains the last good file. The workflow commits only prices.json and explicitly requests a build of the existing GitHub Pages site. No third-party API secrets are used.
 
@@ -28,7 +28,7 @@ Refresh reports the time of the browser check separately from the source date, c
 
 ## Personal binder
 
-My binder is a dark stitched zip-binder view with nine side-loading-style pockets per page: facing pages on desktop and one page on mobile. Six page faces accommodate 48 assigned cards and six unassigned pockets. Only owned cards show artwork. Empty assigned pockets have identifying labels and stay reserved. Pockets read left to right, top to bottom; collecting/removing a card does not shift any other pocket.
+My binder is a dark stitched zip-binder view with nine side-loading-style pockets per page: facing pages on desktop and one page on mobile. Six page faces accommodate 53 assigned cards and one unassigned pocket. Only owned cards show artwork. Empty assigned pockets have identifying labels and stay reserved. Pockets read left to right, top to bottom; collecting/removing a card does not shift any other pocket.
 
 binder.js defines the release-era order, keeps foil versions with the original card, and interleaves promos (V-UNION before Celebrations Greninja Star; Twilight Masquerade before SVP132). Collector-version links remain separate. Sources for these placements: https://www.codedyellow.com/pokemon-v-union-cards-list/ and https://bulbapedia.bulbagarden.net/wiki/Scarlet_%26_Violet_TCG_Series_merchandise . This is a collection arrangement, not a release-date ledger for each later foil reprint.
 
@@ -54,3 +54,7 @@ Binder page navigation uses a physical two-sided sleeve: forward turns lift the 
 
 sources.js maps each exact card/finish and collector-version product to its original booster, deck, box or event distribution. The same source component appears in the flip book, binder detail and collector-version dialog. Direct TCGplayer sealed-product pages are preferred; catalog searches are labeled Search TCGplayer. Event-only versions have no misleading retail-pack link. These static origin records are separate from daily prices. Research date: December 17, 2026.
 
+
+## Cameo collection
+
+The Cameos filter includes Gyarados-EX 123/122, Pikachu (Ashley, unnumbered), Frogadier 089/086, Pikachu ex 150/128 and Celebratory Fanfare MEP120. See CAMEO-SOURCES.md for research, stamp handling and distribution notes. Cards without a verified TCGplayer product match use labeled searches and unavailable prices. Existing ownership IDs are unchanged; new cameos are inserted chronologically.
