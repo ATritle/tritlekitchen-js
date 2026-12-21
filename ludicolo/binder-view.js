@@ -25,7 +25,7 @@
    $('#binder-count').textContent=count+' / '+layout.entries.length+' collected';
    $('#binder-progress').value=count;$('#binder-progress').max=layout.entries.length;
    $('#binder-percent').textContent=Math.round(count/layout.entries.length*100)+'% complete';
-   $('#binder-cover-count').textContent=count+' cards in your binder';
+   $('#binder-cover-count').textContent=count+' card'+(count===1?'':'s')+' in your binder';
    $('#binder-cover').hidden=opened;$('#binder-open').hidden=!opened;$('#binder-unzip').setAttribute('aria-expanded',String(opened));if(!lifecycleBusy){zipper.position(opened?1:0);setPhase(opened?'open':'closed')}
    $('#binder-pages').innerHTML=page(firstPage)+(mobile.matches?'':page(firstPage+1));
    $('#binder-position').textContent=(mobile.matches?'Page '+firstPage:'Pages '+firstPage+'–'+(firstPage+1))+' of '+layout.pageCount;

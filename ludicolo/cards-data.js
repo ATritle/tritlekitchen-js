@@ -182,7 +182,7 @@ window.CARDS = [
     "rarity": "DELTA SPECIES · RARE HOLO",
     "price": 80.25,
     "url": "https://www.tcgplayer.com/product/86902?Language=English&Printing=Reverse%20Holofoil",
-    "image": "https://product-images.tcgplayer.com/fit-in/600x800/86902.jpg",
+    "image": "assets/finishes/86902-reverse.avif",
     "fallback": "https://product-images.tcgplayer.com/fit-in/600x800/86902.jpg",
     "variants": [],
     "productId": 86902,
@@ -191,8 +191,10 @@ window.CARDS = [
     "pricingKey": "86902|Reverse Holofoil",
     "snapshotAt": "2026-12-20T20:05:43.000Z",
     "releaseDate": "2006-08-30",
-    "sharedScan": true,
-    "finishPhoto": false
+    "sharedScan": false,
+    "finishPhoto": true,
+    "imageSource": "https://pokumon.com/card/ludicolo-delta-6-100-ex-crystal-guardians-reverse-holo-en/",
+    "imageCredit": "Pokumon finish scan"
   },
   {
     "id": 86899,

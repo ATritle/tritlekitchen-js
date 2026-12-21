@@ -18,4 +18,4 @@ The following reverse-holo scans are finish references, not seller inventory pho
 - 623464: [Pokumon reference](https://pokumon.com/card/ludicolo-037-159-journey-together-reverse-holo-en/) — [original scan](https://media.pokumon.com/card-images/cardcorpus/960/b70effe9889c0d490705d5ec5f57e2f5.avif), local `assets/finishes/623464-reverse.avif`.
 - 662179: [Pokumon reference](https://pokumon.com/card/ludicolo-007-094-phantasmal-flames-reverse-holo-en/) — [original scan](https://media.pokumon.com/card-images/cardcorpus/960/6999e6f835b31aa6999d1a88026ff6d7.avif), local `assets/finishes/662179-reverse.avif`.
 
-EX Crystal Guardians 6/100 reverse holo uses shared TCGplayer catalog artwork, explicitly labeled in the page and comparison view; no simulated foil is presented as a real scan.
+- 86902: [Pokumon reference](https://pokumon.com/card/ludicolo-delta-6-100-ex-crystal-guardians-reverse-holo-en/) — [original scan](https://media.pokumon.com/card-images/cardcorpus/960/b9d40d4e2017ed3f444c4bba56292516.avif), local `assets/finishes/86902-reverse.avif`.

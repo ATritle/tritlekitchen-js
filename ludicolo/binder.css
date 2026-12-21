@@ -82,3 +82,7 @@
 .illustrated-cover{background:#15261a}.illustrated-cover .binder-cover-art{clip-path:inset(0 round 11px 20px 20px 11px);object-fit:cover;object-position:50% 0;filter:saturate(.85) contrast(1.03)}
 .illustrated-cover:after{background:linear-gradient(180deg,#0a180ed9 0%,#0a180e10 18%,transparent 44%,#0a180eea 64%,#0a180efa 100%)}.cover-edition{color:#e6c577}.illustrated-cover .cover-copy h3{color:#f5f0d8}.illustrated-cover .binder-action{background:#273d1ee8;border-color:#c9d98d88;color:#edf4d6}.illustrated-cover .cover-copy p{color:#cbd3b6}
 .zip-rail{stroke:#867c53}.zip-teeth{stroke:#ddd4a5}.zip-pull{border-color:#a79b68}.zip-shell{border-color:#566344}.leaf-heading{letter-spacing:.6px}.binder-text-action,.slot-button{color:var(--accent)}
+
+/* Crop the existing card image within the cover window to emphasize Ludicolo’s artwork. */
+.cover-art-window{position:absolute;inset:14px;border-radius:11px 20px 20px 11px;overflow:hidden;z-index:0}
+.illustrated-cover .cover-art-window .binder-cover-art{inset:auto;left:-12.5%;top:-18%;width:125%;height:125%;object-fit:cover;object-position:50% 0;clip-path:none;border-radius:0}

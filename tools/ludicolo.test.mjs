@@ -40,11 +40,10 @@ test('collector variants link to their own products and proper original sources'
  assert.equal(sources.get(prize).products[0].url,'https://www.tcgplayer.com/product/488324');
  assert.equal(sources.get(86896).type,'included');assert.equal(sources.get(86896).products[0].kind,'search');
 });
-test('finish photos exist locally and the unverified scan stays clearly labeled',()=>{
- const references=cards.filter(c=>c.finishPhoto);assert.equal(references.length,13);
+test('all fourteen reverse-holo finishes have actual local reference scans',()=>{
+ const references=cards.filter(c=>c.finishPhoto);assert.equal(references.length,14);
  for(const c of references){assert.ok(fs.statSync(new URL('../ludicolo/'+c.image,import.meta.url)).size>3000);assert.match(c.imageSource,/pokumon/)}
- const shared=cards.find(c=>c.id==='86902:reverse');assert.equal(shared.sharedScan,true);assert.equal(shared.finishPhoto,false);
- assert.match(read('app.js'),/SHARED CATALOG ART/);assert.match(read('index.html'),/Crystal Guardians reverse/);
+ assert.ok(cards.filter(c=>c.printing==='Reverse Holofoil').every(c=>c.finishPhoto&&!c.sharedScan));
 });
 test('Ludicolo owns a distinct route and storage namespace, with animations enabled',()=>{
  assert.match(read('app.js'),/localStorage.getItem\('ludicolo.collection.v1'/);assert.match(read('app.js'),/localStorage.setItem\('ludicolo.collection.v1'/);
