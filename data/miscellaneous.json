@@ -2132,6 +2132,29 @@
       "subtitle": "Ruth Attwood"
     },
     {
+      "name": "Jasmine Rice",
+      "url": "recipes/jasmine-rice.html",
+      "glutenFree": false,
+      "ingredients": [
+        {
+          "amount": 2,
+          "unit": "cup",
+          "item": "jasmine rice",
+          "note": "rinsed"
+        },
+        {
+          "amount": "2-1/2",
+          "unit": "cup",
+          "item": "water"
+        }
+      ],
+      "directions": [
+        "In a medium saucepan over medium-high heat, combine the rinsed rice and water. Bring to a boil, then reduce heat to the lowest setting. Cover with a tight-fitting lid and cook for 12–15 minutes without lifting the lid.",
+        "Remove from heat and let sit, covered, for 15–20 minutes.",
+        "Remove the lid and fluff with a fork. Allow the rice to cool completely, then transfer to a bowl and toss with toasted sesame oil and teriyaki sauce until well coated."
+      ]
+    },
+    {
       "name": "Ole Feller Beans",
       "ingredients": [
         {
