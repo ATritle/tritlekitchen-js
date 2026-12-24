@@ -1033,6 +1033,49 @@
       "glutenFree": false
     },
     {
+      "name": "Strawberry Angel Food Frosting",
+      "url": "recipes/strawberry-angel-food-frosting.html",
+      "glutenFree": false,
+      "ingredients": [
+        {
+          "amount": 2,
+          "unit": "lbs",
+          "item": "Fresh Strawberries",
+          "note": "sliced"
+        },
+        {
+          "amount": 12,
+          "unit": "oz",
+          "item": "Cool Whip"
+        },
+        {
+          "amount": 8,
+          "unit": "oz",
+          "item": "cream cheese",
+          "note": "softened"
+        },
+        {
+          "amount": "1/4",
+          "unit": "cup",
+          "item": "powdered sugar"
+        },
+        {
+          "amount": 1,
+          "unit": "tsp",
+          "item": "vanilla extract"
+        }
+      ],
+      "directions": [
+        "In a large bowl, combine 1 cup sliced strawberries and powdered sugar. Refrigerate for 1 hour to allow the strawberries to release their juices.",
+        "Mash the strawberries thoroughly.",
+        "In a separate bowl, beat the softened cream cheese and vanilla until smooth and well combined.",
+        "Add the mashed strawberries to the cream cheese mixture and mix well. Gently fold in the whipped topping until evenly incorporated.",
+        "Allow the cake to cool completely before frosting.",
+        "OPTIONAL: \nFor a plain cream cheese frosting, omit the strawberries from the cream cheese mixture and fold in the whipped topping. Frost the cake and top with strawberries or other desired toppings."
+      ],
+      "subtitle": "Peggy Jones"
+    },
+    {
       "name": "Strawberry Banana Poke Cake",
       "url": "recipes/strawberry-banana-poke-cake.html",
       "ingredients": [
