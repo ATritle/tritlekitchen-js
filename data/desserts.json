@@ -906,6 +906,41 @@
       "glutenFree": false
     },
     {
+      "name": "Cream Cheese Frosting",
+      "url": "recipes/cream-cheese-frosting.html",
+      "glutenFree": false,
+      "ingredients": [
+        {
+          "amount": 3,
+          "unit": "oz",
+          "item": "cream cheese",
+          "note": "softened"
+        },
+        {
+          "amount": 1,
+          "unit": "tsp",
+          "item": "vanilla extract"
+        },
+        {
+          "amount": 2,
+          "unit": "cup",
+          "item": "powdered sugar"
+        },
+        {
+          "amount": 6,
+          "unit": "TBSP",
+          "item": "butter",
+          "note": "softened"
+        }
+      ],
+      "directions": [
+        "In a large bowl, beat the butter and cream cheese using a hand mixer or stand mixer on medium speed for 1–2 minutes, or until completely smooth and free of lumps. Scrape down the sides of the bowl as needed.",
+        "Reduce the mixer speed to low and gradually add the 2 cups of powdered sugar, 1/2 cup at a time. Mix until well combined after each addition to prevent the powdered sugar from scattering.",
+        "Add vanilla extract. Beat on medium-high speed for 30–60 seconds, or until light and fluffy."
+      ],
+      "subtitle": "Peggy Jones"
+    },
+    {
       "name": "Red Velvet Cake",
       "url": "recipes/red-velvet-cake.html",
       "ingredients": [
