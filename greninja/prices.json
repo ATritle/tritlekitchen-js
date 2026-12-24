@@ -4,533 +4,533 @@
   "provider": "TCGCSV",
   "source": "TCGplayer Market Price",
   "sourceUrl": "https://tcgcsv.com/",
-  "sourceUpdatedAt": "2026-12-22T20:05:36.000Z",
-  "fetchedAt": "2026-12-23T01:43:19.296Z",
+  "sourceUpdatedAt": "2026-12-23T20:06:05.000Z",
+  "fetchedAt": "2026-12-24T01:51:07.385Z",
   "prices": {
     "85903|Normal": {
       "productId": 85903,
       "subTypeName": "Normal",
-      "marketPrice": 5.97,
-      "lowPrice": 5.72,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 6.11,
+      "lowPrice": 5.24,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "85903|Holofoil": {
       "productId": 85903,
       "subTypeName": "Holofoil",
       "marketPrice": 19.49,
-      "lowPrice": 7,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "lowPrice": 7.25,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "85902|Holofoil": {
       "productId": 85902,
       "subTypeName": "Holofoil",
       "marketPrice": 14.01,
       "lowPrice": 5,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "141248|Holofoil": {
       "productId": 141248,
       "subTypeName": "Holofoil",
       "marketPrice": 32.47,
       "lowPrice": 16,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "481761|Normal": {
       "productId": 481761,
       "subTypeName": "Normal",
       "marketPrice": 2.54,
       "lowPrice": 19.99,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "85902|Reverse Holofoil": {
       "productId": 85902,
       "subTypeName": "Reverse Holofoil",
-      "marketPrice": 13.54,
-      "lowPrice": 6,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 13.45,
+      "lowPrice": 6.75,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "96382|Holofoil": {
       "productId": 96382,
       "subTypeName": "Holofoil",
       "marketPrice": 33.02,
       "lowPrice": 13.27,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "96387|Holofoil": {
       "productId": 96387,
       "subTypeName": "Holofoil",
-      "marketPrice": 154.95,
-      "lowPrice": 109.1,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 161.31,
+      "lowPrice": 108.99,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "111547|Normal": {
       "productId": 111547,
       "subTypeName": "Normal",
-      "marketPrice": 3.67,
+      "marketPrice": 3.74,
       "lowPrice": 1.44,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "123469|Holofoil": {
       "productId": 123469,
       "subTypeName": "Holofoil",
       "marketPrice": 17.93,
-      "lowPrice": 8.29,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "lowPrice": 17.93,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "133414|Reverse Holofoil": {
       "productId": 133414,
       "subTypeName": "Reverse Holofoil",
       "marketPrice": 173.48,
       "lowPrice": 146.81,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "133415|Reverse Holofoil": {
       "productId": 133415,
       "subTypeName": "Reverse Holofoil",
       "marketPrice": 96.1,
       "lowPrice": 58,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "133416|Reverse Holofoil": {
       "productId": 133416,
       "subTypeName": "Reverse Holofoil",
       "marketPrice": 42.99,
       "lowPrice": 35,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "133417|Reverse Holofoil": {
       "productId": 133417,
       "subTypeName": "Reverse Holofoil",
       "marketPrice": 89.62,
       "lowPrice": 54.01,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "481758|Normal": {
       "productId": 481758,
       "subTypeName": "Normal",
       "marketPrice": 5.01,
       "lowPrice": 3.41,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "111547|Reverse Holofoil": {
       "productId": 111547,
       "subTypeName": "Reverse Holofoil",
       "marketPrice": 8.65,
       "lowPrice": 3.81,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "111548|Holofoil": {
       "productId": 111548,
       "subTypeName": "Holofoil",
-      "marketPrice": 22.08,
+      "marketPrice": 21.95,
       "lowPrice": 10.5,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "481762|Normal": {
       "productId": 481762,
       "subTypeName": "Normal",
       "marketPrice": 9.68,
       "lowPrice": 8.99,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "118871|Holofoil": {
       "productId": 118871,
       "subTypeName": "Holofoil",
       "marketPrice": 91.99,
-      "lowPrice": 32.5,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "lowPrice": 32,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "141939|Holofoil": {
       "productId": 141939,
       "subTypeName": "Holofoil",
       "marketPrice": 12.28,
       "lowPrice": 4.72,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "126210|Holofoil": {
       "productId": 126210,
       "subTypeName": "Holofoil",
-      "marketPrice": 26.54,
-      "lowPrice": 7.97,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 28.21,
+      "lowPrice": 7.96,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "165673|Holofoil": {
       "productId": 165673,
       "subTypeName": "Holofoil",
       "marketPrice": 19.47,
       "lowPrice": 14.13,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "165674|Holofoil": {
       "productId": 165674,
       "subTypeName": "Holofoil",
-      "marketPrice": 65.55,
+      "marketPrice": 65.63,
       "lowPrice": 42.33,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "165675|Holofoil": {
       "productId": 165675,
       "subTypeName": "Holofoil",
       "marketPrice": 137.36,
       "lowPrice": 160,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "186013|Holofoil": {
       "productId": 186013,
       "subTypeName": "Holofoil",
       "marketPrice": 7.36,
       "lowPrice": 4.97,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "185250|Holofoil": {
       "productId": 185250,
       "subTypeName": "Holofoil",
       "marketPrice": 30.21,
-      "lowPrice": 20.23,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "lowPrice": 21.24,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "185251|Holofoil": {
       "productId": 185251,
       "subTypeName": "Holofoil",
       "marketPrice": 11.13,
       "lowPrice": 10.99,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "189217|Holofoil": {
       "productId": 189217,
       "subTypeName": "Holofoil",
-      "marketPrice": 33.89,
+      "marketPrice": 33.45,
       "lowPrice": 15,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "189217|Reverse Holofoil": {
       "productId": 189217,
       "subTypeName": "Reverse Holofoil",
-      "marketPrice": 34.9,
+      "marketPrice": 34.74,
       "lowPrice": 16.5,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "188405|Holofoil": {
       "productId": 188405,
       "subTypeName": "Holofoil",
       "marketPrice": 54.83,
-      "lowPrice": 49.04,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "lowPrice": 49.46,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "189309|Holofoil": {
       "productId": 189309,
       "subTypeName": "Holofoil",
       "marketPrice": 72.8,
       "lowPrice": 60.18,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "189310|Holofoil": {
       "productId": 189310,
       "subTypeName": "Holofoil",
-      "marketPrice": 398.22,
+      "marketPrice": 399.43,
       "lowPrice": 339.99,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "189312|Holofoil": {
       "productId": 189312,
       "subTypeName": "Holofoil",
       "marketPrice": 126.4,
       "lowPrice": 126.06,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "197797|Holofoil": {
       "productId": 197797,
       "subTypeName": "Holofoil",
       "marketPrice": 105.27,
-      "lowPrice": 81.47,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "lowPrice": 79.46,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "248731|Holofoil": {
       "productId": 248731,
       "subTypeName": "Holofoil",
-      "marketPrice": 17.08,
-      "lowPrice": 14,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 17.4,
+      "lowPrice": 13.5,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "248887|Holofoil": {
       "productId": 248887,
       "subTypeName": "Holofoil",
-      "marketPrice": 5.63,
+      "marketPrice": 5.61,
       "lowPrice": 4.11,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "250251|Holofoil": {
       "productId": 250251,
       "subTypeName": "Holofoil",
       "marketPrice": 12.39,
       "lowPrice": 10.5,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "248888|Holofoil": {
       "productId": 248888,
       "subTypeName": "Holofoil",
-      "marketPrice": 6.34,
+      "marketPrice": 6.38,
       "lowPrice": 4.78,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "248889|Holofoil": {
       "productId": 248889,
       "subTypeName": "Holofoil",
-      "marketPrice": 10.53,
-      "lowPrice": 7.57,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 10.37,
+      "lowPrice": 7.49,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "248890|Holofoil": {
       "productId": 248890,
       "subTypeName": "Holofoil",
-      "marketPrice": 7.56,
+      "marketPrice": 7.49,
       "lowPrice": 5.73,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "253223|Holofoil": {
       "productId": 253223,
       "subTypeName": "Holofoil",
-      "marketPrice": 3.04,
+      "marketPrice": 3.12,
       "lowPrice": 2.4,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "559103|Normal": {
       "productId": 559103,
       "subTypeName": "Normal",
       "marketPrice": 4.63,
-      "lowPrice": 2.1,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "lowPrice": 3.26,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "272246|Holofoil": {
       "productId": 272246,
       "subTypeName": "Holofoil",
-      "marketPrice": 2.47,
-      "lowPrice": 1.4,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 2.65,
+      "lowPrice": 2,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "513807|Holofoil": {
       "productId": 513807,
       "subTypeName": "Holofoil",
-      "marketPrice": 133.29,
-      "lowPrice": 135.5,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 133.85,
+      "lowPrice": 143.99,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "680956|Holofoil": {
       "productId": 680956,
       "subTypeName": "Holofoil",
       "marketPrice": null,
       "lowPrice": null,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "485019|Normal": {
       "productId": 485019,
       "subTypeName": "Normal",
-      "marketPrice": 12.3,
+      "marketPrice": 12.39,
       "lowPrice": 10,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "542076|Normal": {
       "productId": 542076,
       "subTypeName": "Normal",
       "marketPrice": 6.08,
       "lowPrice": 10,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "542052|Normal": {
       "productId": 542052,
       "subTypeName": "Normal",
       "marketPrice": 6.66,
-      "lowPrice": 5,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "lowPrice": 4.5,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "637529|Normal": {
       "productId": 637529,
       "subTypeName": "Normal",
       "marketPrice": 9.79,
-      "lowPrice": 10.77,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "lowPrice": 10.48,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "637534|Normal": {
       "productId": 637534,
       "subTypeName": "Normal",
       "marketPrice": 8.98,
       "lowPrice": 7.99,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "485845|Normal": {
       "productId": 485845,
       "subTypeName": "Normal",
       "marketPrice": 68.9,
       "lowPrice": 39.99,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "518878|Holofoil": {
       "productId": 518878,
       "subTypeName": "Holofoil",
       "marketPrice": 4.87,
       "lowPrice": 2.99,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "562018|Holofoil": {
       "productId": 562018,
       "subTypeName": "Holofoil",
-      "marketPrice": 71.84,
-      "lowPrice": 68.78,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 71.79,
+      "lowPrice": 68.88,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "550150|Holofoil": {
       "productId": 550150,
       "subTypeName": "Holofoil",
-      "marketPrice": 2,
-      "lowPrice": 0.73,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 1.62,
+      "lowPrice": 0.99,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "648648|Holofoil": {
       "productId": 648648,
       "subTypeName": "Holofoil",
-      "marketPrice": 8.15,
+      "marketPrice": 8.13,
       "lowPrice": 7.86,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "616824|Normal": {
       "productId": 616824,
       "subTypeName": "Normal",
       "marketPrice": 48.07,
       "lowPrice": 39.4,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "550242|Holofoil": {
       "productId": 550242,
       "subTypeName": "Holofoil",
-      "marketPrice": 12.15,
+      "marketPrice": 12.17,
       "lowPrice": 10,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "550258|Holofoil": {
       "productId": 550258,
       "subTypeName": "Holofoil",
-      "marketPrice": 244,
+      "marketPrice": 242.19,
       "lowPrice": 218.21,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "567267|Holofoil": {
       "productId": 567267,
       "subTypeName": "Holofoil",
-      "marketPrice": 1.39,
+      "marketPrice": 1.38,
       "lowPrice": 0.39,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "664056|Holofoil": {
       "productId": 664056,
       "subTypeName": "Holofoil",
-      "marketPrice": 1.31,
+      "marketPrice": 1.36,
       "lowPrice": 0.8,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "664057|Holofoil": {
       "productId": 664057,
       "subTypeName": "Holofoil",
       "marketPrice": 1.96,
       "lowPrice": 1.1,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "704879|Holofoil": {
       "productId": 704879,
       "subTypeName": "Holofoil",
-      "marketPrice": 0.83,
-      "lowPrice": 0.4,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 0.71,
+      "lowPrice": 0.39,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "704880|Holofoil": {
       "productId": 704880,
       "subTypeName": "Holofoil",
       "marketPrice": 2.08,
       "lowPrice": 0.2,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "693515|Holofoil": {
       "productId": 693515,
       "subTypeName": "Holofoil",
-      "marketPrice": 0.7,
+      "marketPrice": 0.69,
       "lowPrice": 0.16,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "693516|Holofoil": {
       "productId": 693516,
       "subTypeName": "Holofoil",
-      "marketPrice": 7.92,
+      "marketPrice": 7.95,
       "lowPrice": 5.5,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "693517|Holofoil": {
       "productId": 693517,
       "subTypeName": "Holofoil",
-      "marketPrice": 115.51,
+      "marketPrice": 115.1,
       "lowPrice": 111.13,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "693518|Holofoil": {
       "productId": 693518,
       "subTypeName": "Holofoil",
-      "marketPrice": 105.07,
+      "marketPrice": 104.16,
       "lowPrice": 99.27,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "713268|Holofoil": {
       "productId": 713268,
       "subTypeName": "Holofoil",
-      "marketPrice": 0.61,
-      "lowPrice": 0.22,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 0.46,
+      "lowPrice": 0.24,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "713269|Holofoil": {
       "productId": 713269,
       "subTypeName": "Holofoil",
-      "marketPrice": 1.73,
+      "marketPrice": 1.67,
       "lowPrice": 0.76,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "696676|Holofoil": {
       "productId": 696676,
       "subTypeName": "Holofoil",
-      "marketPrice": 0.47,
-      "lowPrice": 0.13,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 0.44,
+      "lowPrice": 0.15,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "716230|Holofoil": {
       "productId": 716230,
       "subTypeName": "Holofoil",
-      "marketPrice": 11.8,
-      "lowPrice": 10.61,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "marketPrice": 11.91,
+      "lowPrice": 10.8,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "716162|Holofoil": {
       "productId": 716162,
       "subTypeName": "Holofoil",
       "marketPrice": 6.01,
-      "lowPrice": 4.01,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "lowPrice": 4.75,
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "111531|Holofoil": {
       "productId": 111531,
       "subTypeName": "Holofoil",
-      "marketPrice": 215.08,
+      "marketPrice": 215.45,
       "lowPrice": 130,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "693491|Holofoil": {
       "productId": 693491,
       "subTypeName": "Holofoil",
-      "marketPrice": 3.02,
+      "marketPrice": 3.16,
       "lowPrice": 1.2,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     },
     "712954|Holofoil": {
       "productId": 712954,
       "subTypeName": "Holofoil",
-      "marketPrice": 31.96,
+      "marketPrice": 31.32,
       "lowPrice": 29,
-      "asOf": "2026-12-22T20:05:36.000Z"
+      "asOf": "2026-12-23T20:06:05.000Z"
     }
   }
 }
