@@ -231,3 +231,17 @@ dialog::backdrop{background:#0b142b66;backdrop-filter:blur(3px)}
 .match small{margin-top:3px}
 .match b{margin-top:12px;color:#15825e}
 .match .link{display:flex;align-items:center;min-height:30px;margin-top:5px}
+.scanner .segmented{margin:2px 0 12px}
+#viewfinder{width:min(100%,39dvh,calc((92dvh - 284px - var(--top) - var(--bottom)) * .716));min-width:152px}
+#viewfinder video{transform-origin:center;transition:transform .16s ease-out}
+#viewfinder .guide{transition:border-color .15s}
+#viewfinder.detected .guide{border-color:#4effb0;box-shadow:0 0 0 50px #09253250}
+#viewfinder.detected + #scan-status{color:#097552}
+#scan-status{min-height:20px;margin:9px auto 4px;font-size:14px;font-weight:640}
+#auto-scan{width:100%;min-height:44px;font-size:15px;justify-content:space-between;margin-bottom:7px}
+.scan-actions{display:flex;gap:10px}
+.scan-actions button{margin:0;font-size:15px;padding:0 5px;gap:5px}
+.scan-actions button:only-child{margin-top:8px}
+@media(max-width:365px){.brand{font-size:20px;gap:6px}.brand img{width:30px}.scan-actions button{font-size:13px}}
+@media(min-width:970px){.top .brand{max-width:31%}}
+@media(prefers-reduced-motion:reduce){#viewfinder video{transition:none}}

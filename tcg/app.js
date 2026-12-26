@@ -16,6 +16,7 @@ const check=(on)=>on?icon('Check',19):'';
 const spotlight=Object.keys(catalog.spotlight);
 const featuredSets=['sv03.5','swsh7','sv08.5','sv08','me01','sv10'];
 const sortOptions={recent:'Recently added',price:'Highest price',value:'Highest total value',name:'Name A–Z',number:'Card number',quantity:'Most copies'};
+// Retain the original storage key so existing collections survive the rename.
 const storeKey='holostack.v1';
 const seedPrices=Object.fromEntries(spotlight.map(id=>[id,quote(catalog.spotlight[id])]));
 let state={entries:[],wishlist:[],prices:{},hidden:false};
@@ -159,7 +160,7 @@ function render() {
     search:'Find a card',spotlight:'Card spotlight',results:'Scan results'};
   $('#header').innerHTML=`<div class="top">
     ${historyStack.length?round('back','Back','ChevronLeft'):''}
-    ${route.page==='home'?'<h1 class="brand"><img src="icon.png" alt="">HoloStack</h1>':`<h1>${esc(titles[route.page])}</h1>`}
+    ${route.page==='home'?'<h1 class="brand"><img src="icon.png" alt="">A&amp;A Card Vault</h1>':`<h1>${esc(titles[route.page])}</h1>`}
     ${route.page==='collection'||route.page==='wishlist'?round('refresh','Refresh prices','RefreshCw',updating?'rotating':''):''}
     ${route.page==='home'?round('find','Search cards','Search'):''}
     ${route.page!=='search'?round('settings','Settings','Settings'):''}
@@ -178,7 +179,7 @@ function render() {
     prefix=`<div class="totals"><div><small>Total value</small><strong>${state.hidden?'••••':t.missing&&t.qty===t.missing?'—':money(t.value)}</strong></div><div><small>Cards</small><strong>${t.qty}</strong></div><div><small>Unique</small><strong>${t.unique}</strong></div><div><small>Sets</small><strong>${t.sets}</strong></div></div>`+
       (t.missing?`<p class="note">${copyCount(t.missing)} unpriced and excluded from value.</p>`:'');
   }
-  if (route.page==='results') prefix=`<div class="hint">${icon('ScanSearch',24)}<p>${route.ids.length?'Check the artwork, number and set before adding.':'No clear match. Try a closer photo or search by name and number.'}</p><button class="link" data-do="scan">Retry</button></div>`;
+  if (route.page==='results') prefix=`<div class="hint">${icon('ScanSearch',24)}<p>${route.ids.length?'Check the artwork, number and set before adding.':'No clear match. Try a closer photo or search by name and number.'}</p><button class="link" data-do="scan">${route.ids.length?'Scan next':'Retry'}</button></div>`;
   if (route.page==='spotlight') prefix='<p class="note">Featured prints · TCGplayer market prices in USD</p>';
   if (route.page!=='spotlight') prefix+=searchBox(route.page==='sets'?'Search sets or series':route.page==='results'?'Search all cards instead':undefined);
   $('#page').innerHTML=prefix+'<div id="contents"></div>';
@@ -381,11 +382,11 @@ function settings() {
     <button data-do="refresh">Refresh saved prices ${icon('RefreshCw',18)}</button>
     <button data-do="export" ${state.entries.length?'':'disabled'}>Export collection as CSV ${icon('FileDown',19)}</button>
     <h3>Card scanner</h3>
-    <p>Fit one upright English card in the frame. Avoid glare and keep the name and number sharp. Confirm the artwork and printing before saving.</p>
+    <p>Place one upright English card in the holder and let it settle for automatic capture. Use Handheld for a wider view. Confirm the artwork and printing before saving.</p>
     <h3>Pricing &amp; privacy</h3>
     <p>Card recognition runs on this device. Photos stay here. Card IDs are used to request prices and artwork from TCGdex. Your collection is saved ${bridge?'in this app':'in this browser'}.</p>
     <p>TCGplayer market prices in USD are estimates for ungraded cards. Missing prices are excluded from totals. Open a card to check the price date.</p>
-    <p>English catalog · ${all.length.toLocaleString('en-US')} cards · ${sets.length} sets · ${catalog.date}. Data and images via <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a>. HoloStack is an independent app unaffiliated with Pokémon or TCGplayer.</p>
+    <p>English catalog · ${all.length.toLocaleString('en-US')} cards · ${sets.length} sets · ${catalog.date}. Data and images via <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a>. A&amp;A Card Vault is an independent app unaffiliated with Pokémon or TCGplayer.</p>
     </div>`);
 }
 async function exportCSV(){
@@ -400,29 +401,63 @@ async function exportCSV(){
   } else {
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-    a.download='HoloStack.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    a.download='A&A Card Vault.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   }
+}
+function scanStatus(status) {
+  const view=$('#viewfinder');
+  if(!view || !$('#scan-status'))return;
+  const found=status==='steady';
+  view.classList.toggle('detected',found);
+  const label=found?(state.autoScan===false?'Card detected':'Hold still… scanning automatically'):
+    (state.scanMode==='handheld'?'Fit the whole card inside the guide':'Place one card in the holder');
+  if($('#scan-status').textContent!==label) $('#scan-status').textContent=label;
+}
+function cameraPreferences() {
+  const mode=state.scanMode||'holder',auto=state.autoScan!==false;
+  for(const b of sheet.querySelectorAll('[data-do="mode"]')){
+    b.classList.toggle('on',b.dataset.id===mode);
+    b.setAttribute('aria-pressed',String(b.dataset.id===mode));
+  }
+  $('#auto-scan').setAttribute('aria-checked',String(auto));
+  $('#auto-scan .switch').classList.toggle('active',auto);
+  Scanner.configure(mode,auto);
 }
 function scan() {
   closeSheet();
   if (bridge) { readCard('camera');return; }
   openSheet(titlebar('Scan a card')+`<div class="scanbody">
+    <div class="segmented" aria-label="Camera framing">
+      <button data-do="mode" data-id="holder">Holder · 2.8×</button>
+      <button data-do="mode" data-id="handheld">Handheld · 1×</button>
+    </div>
     <div id="viewfinder"><video muted autoplay playsinline></video><div class="guide"></div><p>Starting camera…</p></div>
-    <p class="note">Fit one upright English card in the frame. Keep both the name and number visible.</p>
-    ${primary('capture','Scan card','ScanLine')}
-    <button data-do="photo" class="secondary">${icon('Images',20)}Choose photo</button>
+    <p class="note" id="scan-status" role="status">Starting camera…</p>
+    <button role="switch" id="auto-scan" data-do="auto">Auto scan<span class="switch"></span></button>
+    <div class="scan-actions">${primary('capture','Capture now','Camera')}
+    <button data-do="photo" class="secondary">${icon('Images',20)}Choose photo</button></div>
     <button class="link center" data-do="find">Search manually</button></div>`,{kind:'scanner'});
   const view=$('#viewfinder');
   const shutter=sheet.querySelector('[data-do="capture"]');
   shutter.disabled=true;
-  Scanner.start(view.querySelector('video')).then(()=>{
+  cameraPreferences();
+  Scanner.start(view.querySelector('video'),{
+    mode:state.scanMode||'holder',auto:state.autoScan!==false,status:scanStatus,
+    onCapture:image=>{if(image&&view.isConnected)readCard('capture',image);}
+  }).then(()=>{
     if (!view.isConnected) return;
     view.querySelector('p').remove();
+    cameraPreferences();
     shutter.disabled=false;
   }).catch(()=>{
+    if(!view.isConnected) return;
+    Scanner.stop();
     view.className='unavailable';
     view.innerHTML=icon('Camera',35)+'<p>Camera unavailable.<br>Choose a card photo or allow camera access.</p>';
     shutter.remove();
+    $('#auto-scan').remove();
+    $('#scan-status').remove();
+    sheet.querySelector('.segmented').remove();
   });
 }
 async function readCard(source,input) {
@@ -433,6 +468,10 @@ async function readCard(source,input) {
     if (current!==overlay) return;
     if (text===null) {closeSheet();return;}
     const matches=Stack.recognize(text).slice(0,120);
+    if (!bridge && source==='capture') {
+      await Scanner.comparePrintings(input,matches,text);
+      if(current!==overlay) return;
+    }
     if(route.page==='results') back();
     navigate({page:'results',ids:matches.map(c=>c.id)});
     if (matches.length) refresh([matches[0].id],false);
@@ -455,7 +494,13 @@ document.addEventListener('click',event=>{
     case 'find':navigate({page:'search'});$('#query').focus();break;
     case 'scan':scan();break;
     case 'photo':if(bridge)readCard('photo');else $('#upload').click();break;
-    case 'capture':readCard('capture',Scanner.capture());break;
+    case 'mode':state.scanMode=id;cameraPreferences();save();break;
+    case 'auto':state.autoScan=state.autoScan===false;cameraPreferences();save();break;
+    case 'capture':{
+      const image=Scanner.capture();
+      if(image)readCard('capture',image);
+      break;
+    }
     case 'spotlight':navigate({page:'spotlight'});refresh(spotlight,false);break;
     case 'set':navigate({page:'set',id});break;
     case 'subset':route.subset=id;route.limit=48;render();break;

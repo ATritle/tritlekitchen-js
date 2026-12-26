@@ -1,0 +1,171 @@
+'use strict';
+// Coordinates are fractions of the *visible*, unzoomed 63:88 view, independent of sensor resolution.
+globalThis.Framing=(()=>{
+  const W=378, H=528;
+  const presets={
+    holder: {x:.409,y:.589,width:.317,height:.317},
+    handheld:{x:.5,y:.5,width:.89,height:.89}
+  };
+  const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+  function viewport(w,h) {
+    const width=Math.min(w,h*W/H),height=Math.min(h,w*H/W);
+    return [(w-width)/2,(h-height)/2,width,height];
+  }
+  function cropRect(w,h,box) {
+    const [left,top,width,height]=viewport(w,h);
+    return [left+width*(box.x-box.width/2),top+height*(box.y-box.height/2),width*box.width,height*box.height];
+  }
+  function zoom(box) {
+    const scale=Math.max(1,.89/Math.max(box.width,box.height));
+    const offset=v=>clamp((.5-v)*scale,(1-scale)/2,(scale-1)/2);
+    return {scale,dx:offset(box.x),dy:offset(box.y)};
+  }
+  // Search for four long, near-parallel boundaries. Capped contrast prevents an
+  // isolated specular highlight or a few strong letters from winning a whole side.
+  function edgePeaks(luma,anchor,vertical,side) {
+    const dim=vertical?W:H, step=vertical?1:W, across=vertical?W:1;
+    const center=dim*(vertical?anchor.x:anchor.y);
+    const span=dim*anchor.width;
+    const m=(vertical?H:W)*(vertical?anchor.y:anchor.x);
+    const d=(vertical?H:W)*anchor.width*.24;
+    const a=Math.ceil(m-d), b=Math.floor(m+d);
+    const peaks=[];
+    for(let distance=Math.floor(span*.17);distance<=span*.99;distance++) {
+      const k=Math.round(center)+side*distance;
+      if (k<5 || k>=dim-5) continue;
+      let pos=0,neg=0;
+      for(let j=a;j<=b;j+=2) {
+        const i=k*step+j*across;
+        const diff=luma[i+step]-luma[i-step];
+        if(diff>0) pos+=Math.min(diff,45);
+        else neg+=Math.min(-diff,45);
+      }
+      const score=(Math.max(pos,neg)+Math.min(pos,neg)*.45)*2/(b-a);
+      if(score>9) peaks.push({k,score});
+    }
+    peaks.sort((a,b)=>b.score-a.score);
+    const keep=[];
+    for(const p of peaks) {
+      if(!keep.some(t=>Math.abs(t.k-p.k)<4)) keep.push(p);
+      if(keep.length===7) break;
+    }
+    return keep;
+  }
+  function spans(luma,anchor,vertical) {
+    const dim=vertical?W:H, origin=vertical?anchor.x:anchor.y;
+    const start=edgePeaks(luma,anchor,vertical,-1);
+    const end=edgePeaks(luma,anchor,vertical,1);
+    const pairs=[];
+    for (const a of start) for(const b of end) {
+      const length=(b.k-a.k)/dim, middle=(a.k+b.k+1)/(2*dim);
+      if(length<anchor.width*.70 || length>anchor.width*1.54 ||
+         Math.abs(middle-origin)>anchor.width*.38) continue;
+      pairs.push({a:a.k,b:b.k,length,middle,strength:a.score+b.score});
+    }
+    return pairs;
+  }
+  // Check the entire perimeter including corners, prefer quiet surroundings.
+  function edgeScore(luma,edge,start,end,vertical,sign) {
+    const step=vertical?1:W, across=vertical?W:1;
+    let hits=0,outer=0;
+    for(let n=0;n<30;n++) {
+      const i=edge*step+Math.round(start+(end-start)*(.05+.9*n/29))*across;
+      const contrast=Math.max(Math.abs(luma[i-2*step]-luma[i+step]),
+        Math.abs(luma[i-step]-luma[i+2*step]));
+      if(contrast>=13) hits++;
+      outer+=Math.min(30,Math.abs(luma[i+sign*2*step]-luma[i+sign*4*step]));
+    }
+    return hits<12?-Infinity:hits-outer/45;
+  }
+  // Silver borders can blend into the tray. If the detected boundary is the
+  // inner border, look one border-width farther for the outside silhouette.
+  function outside(luma,edge,start,end,vertical,sign,width) {
+    const step=vertical?1:W, across=vertical?W:1, limit=vertical?W:H;
+    if((sign===-1?edge:limit-edge)<width*.049) return sign===-1?0:limit;
+    let best=0, result=edge+.5;
+    for(let d=Math.max(3,Math.floor(width*.022));d<=width*.061;d++){
+      const k=edge+sign*d;
+      if(k<3 || k>=limit-3) continue;
+      let support=0;
+      for(let n=0;n<28;n++){
+        const i=k*step+Math.round(start+(end-start)*(.07+.86*n/27))*across;
+        const change=Math.abs(luma[i+step]-luma[i-step]);
+        const noise=Math.abs(luma[i+2*step*sign]-luma[i+3*step*sign]);
+        if(change>7 && change>noise*2) support+=1+Math.min(1,change/45);
+      }
+      if(support>23 && support>best){best=support;result=k+.5;}
+    }
+    return result;
+  }
+  function detect(rgba,mode) {
+    const anchor=presets[mode],luma=new Uint8Array(W*H);
+    for(let i=0,j=0;i<luma.length;i++,j+=4)
+      luma[i]=(rgba[j]*3+rgba[j+1]*6+rgba[j+2])*.1;
+    const xs=spans(luma,anchor,true),ys=spans(luma,anchor,false);
+    let best=0, edges;
+    for(const x of xs) for(const y of ys) {
+      const shape=Math.abs(x.length/y.length-1);
+      if(shape>.095) continue;
+      const sides=edgeScore(luma,x.a,y.a,y.b,true,-1)+edgeScore(luma,x.b,y.a,y.b,true,1)+
+        edgeScore(luma,y.a,x.a,x.b,false,-1)+edgeScore(luma,y.b,x.a,x.b,false,1);
+      if(sides<77) continue;
+      const center=Math.hypot(x.middle-anchor.x,y.middle-anchor.y)/anchor.width;
+      const score=sides+(x.strength+y.strength)*.32-190*shape-40*center+18*x.length/anchor.width;
+      if(score>best) {
+        best=score;
+        edges={x,y};
+      }
+    }
+    if(!edges) return null;
+    const {x,y}=edges;
+    const left=outside(luma,x.a,y.a,y.b,true,-1,x.b-x.a);
+    const right=outside(luma,x.b,y.a,y.b,true,1,x.b-x.a);
+    let top=outside(luma,y.a,x.a,x.b,false,-1,x.b-x.a);
+    let bottom=outside(luma,y.b,x.a,x.b,false,1,x.b-x.a);
+    // If only one horizontal border is visible outside a full-art frame,
+    // use the measured width and standard aspect to recover the opposite edge.
+    const missing=(right-left)*H/W-(bottom-top);
+    if(missing>3 && missing<(right-left)*.07) {
+      if(bottom>y.b+2 && top>=y.a) top=Math.max(0,top-missing);
+      else if(top<y.a-2 && bottom<=y.b+1) bottom=Math.min(H,bottom+missing);
+    }
+    const winner={x:(left+right)/2/W,y:(top+bottom)/2/H,width:(right-left)/W,height:(bottom-top)/H};
+    const sample=new Uint8Array(20*28);
+    let sum=0,sq=0,detail=0,titleDetail=0;
+    for(let j=0;j<28;j++) for(let k=0;k<20;k++) {
+      const i=Math.round((winner.x+((k+.5)/20-.5)*winner.width*.9)*W)+
+        W*Math.round((winner.y+((j+.5)/28-.5)*winner.height*.94)*H);
+      const v=sample[j*20+k]=luma[i];
+      sum+=v;sq+=v*v;
+      if(Math.abs(luma[i-1]-luma[i+1])+Math.abs(luma[i-W]-luma[i+W])>23){
+        detail++;if(j<6) titleDetail++;
+      }
+    }
+    // A blank tray, a shadow and a featureless card-sized rectangle are not cards.
+    if(sq/sample.length-(sum/sample.length)**2<185 || detail<36 || titleDetail<6) return null;
+    return {box:winner,sample};
+  }
+  class SteadyCard {
+    reset(){this.first=null;this.fired=false;}
+    update(frame,time) {
+      if(this.fired) return false;
+      if(!frame){this.reset();return false;}
+      const first=this.first;
+      let changed=!first || time-this.last>420;
+      if(!changed){
+        const a=first.box,b=frame.box;
+        let diff=0;
+        for(let i=0;i<frame.sample.length;i++) diff+=Math.abs(first.sample[i]-frame.sample[i]);
+        changed=diff/frame.sample.length>12 || Math.hypot(a.x-b.x,a.y-b.y)>a.width*.022 ||
+          Math.abs(a.width-b.width)+Math.abs(a.height-b.height)>a.width*.06;
+      }
+      if(changed){this.first=frame;this.since=time;this.frames=0;}
+      this.last=time;
+      this.frames++;
+      this.fired=this.frames>=6 && time-this.since>=800;
+      return this.fired;
+    }
+  }
+  return {W,H,presets,viewport,cropRect,zoom,detect,SteadyCard};
+})();
+
