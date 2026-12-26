@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 230" fill="none" preserveAspectRatio="none">
+ <defs>
+  <linearGradient id="line" x1="0" y1="1" x2=".93" y2=".2"><stop stop-color="#f1eeff" stop-opacity="0"/><stop offset=".52" stop-color="#d4daff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity=".05"/></linearGradient>
+  <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".8" fill="#fff" opacity=".15"/></pattern>
+  <path id="swirl" d="M-30 220 Q150 260 260 95T500 -50"/>
+  <g id="wave"><use href="#swirl"/><use href="#swirl" transform="translate(0 5)"/><use href="#swirl" transform="translate(0 10)"/><use href="#swirl" transform="translate(0 15)"/></g>
+ </defs>
+ <path fill="url(#dots)" d="M180 0H460V230H340Z"/>
+ <g stroke="url(#line)" stroke-width=".8" opacity=".58">
+  <use href="#wave"/><use href="#wave" transform="translate(0 20)"/><use href="#wave" transform="translate(0 40)"/>
+  <use href="#wave" transform="translate(0 60)"/><use href="#wave" transform="translate(0 80)"/>
+  <use href="#wave" transform="translate(0 100)"/><use href="#wave" transform="translate(0 120)"/>
+ </g>
+</svg>

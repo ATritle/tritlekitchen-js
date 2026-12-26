@@ -1,0 +1,193 @@
+'use strict';
+// All matching, pricing and collection arithmetic is shared by iOS and the browser.
+globalThis.Stack = (() => {
+  const clean = s => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[.’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const compact = s => clean(s).replaceAll(' ', '');
+  const numberKey = s => compact(s).replace(/^([a-z]*)0+(?=\d)/, '$1');
+  const byID = new Map(), bySet = new Map(), numbers = new Map();
+  const series = catalog.series;
+  const sets = Object.entries(catalog.sets).map(([id, set],order) => {
+    const group = { ...set, id, order, seriesName: series[set.series] };
+    const path = 'https://assets.tcgdex.net/en/' + set.series + '/' + id + '/';
+    group.logo = catalog.localLogos.includes(id) ? 'art/' + id + '.webp' : set.logo ? path + 'logo.webp' : '';
+    group.key = clean(group.name + ' ' + group.seriesName + ' ' + id);
+    group.cards = set.cards.map(([num, name, art]) => {
+      const cid = id + '-' + num;
+      const image = catalog.spotlight[cid] ? 'art/' + cid + '.webp' : art === 0 ? '' : path + num;
+      const card = {id:cid, name, num, set:group, image, key:compact(name), digits:numberKey(num)};
+      byID.set(cid,card);
+      if (!numbers.has(card.digits)) numbers.set(card.digits,[]);
+      numbers.get(card.digits).push(card);
+      return card;
+    });
+    group.cards.sort((a,b)=>a.num.localeCompare(b.num,'en',{numeric:true}));
+    bySet.set(id, group);
+    return group;
+  }).reverse();
+  const all = sets.flatMap(s=>s.cards);
+  function search(input, cards=all) {
+    const q = clean(input);
+    if (!q) return cards;
+    if (byID.has(input.trim()) && cards.includes(byID.get(input.trim()))) return [byID.get(input.trim())];
+    const parts = q.split(' ');
+    const query = compact(q);
+    return cards.filter(c => parts.every(p => {
+      if (/^\d+$/.test(p)) return c.digits === numberKey(p) || String(c.set.official) === String(+p) ||
+        c.set.key.split(' ').includes(p) || c.key.includes(p);
+      return c.key.includes(p) || c.set.key.includes(p) || c.digits === numberKey(p);
+    })).sort((a,b) => Number(b.key === query)-Number(a.key === query) ||
+      Number(b.key.startsWith(parts[0]))-Number(a.key.startsWith(parts[0])) || Number(!!b.image)-Number(!!a.image));
+  }
+
+  // Allow one OCR substitution/insertion/deletion in a reasonably long name.
+  function near(a,b) {
+    if (a.length<5 || Math.abs(a.length-b.length)>1) return false;
+    let i=0,j=0,d=0;
+    while (i<a.length && j<b.length) {
+      if (a[i]===b[j]) { i++;j++;continue; }
+      if (++d>1) return false;
+      if (a.length>=b.length) i++;
+      if (b.length>=a.length) j++;
+    }
+    return d+(a.length-i)+(b.length-j)<=1;
+  }
+  function recognize(text) {
+    const raw = text.toUpperCase().replace(/[∕／|\\]/g,'/').replace(/(\d) +\/ */g,'$1/');
+    const fractions = [];
+    const ocrNum = s => numberKey(s.replace(/O/g,'0').replace(/[IL]/g,'1'));
+    // A slash can resemble a 7 and a nearby border or rarity symbol a fourth digit.
+    const weakPairs=new Set();
+    for (const [,a,b] of raw.matchAll(/(?=(\d{3})[7/](\d{3}))/g)) {
+      if (+a && +b) weakPairs.add(numberKey(a)+'/'+Number(b));
+    }
+    for (const match of raw.matchAll(/(SWSH|TG|GG|SV|XY|SM|BW|DP|RC|SH|SL|HGSS)?\s*([0-9OIL]{1,3}[AB]?)\s*\/\s*(?:TG|GG|SV|RC|SH)?\s*([0-9OIL]{1,3})(?!\d)/g)) {
+      const n = (match[1]||'').toLowerCase() + ocrNum(match[2]);
+      const total = +ocrNum(match[3]);
+      if (numbers.has(n) && total>0) fractions.push({n,total});
+    }
+    const promos = new Set([...raw.matchAll(/\b(SWSH|SVP|MEP|SM|XY|BW|DP|HGSS)\s*(?:EN\s*)?(\d{1,3})\b/g)]
+      .map(([,prefix,n]) => prefix.toLowerCase()+numberKey(n)));
+    const lines = raw.split(/[\n\r]/).map(s=>s.replace(/EVOLVES?\s*FROM.*/,'').replace(/\b(?:BASIC|STAGE\s*[12]|TRAINER|SUPPORTER|ITEM|STADIUM|ENERGY|POKÉMON|POKEMON)\b/g,' ')
+      .replace(/(?:\bHP\s*\d{1,3}|\d{2,3}\s*HP\b).*$/,'').trim()).filter(Boolean).map(compact);
+    const joined = lines.slice(0,15).join('');
+    const ranked = [];
+    const nameScores = new Map();
+    for (const c of all) {
+      let score = nameScores.get(c.key);
+      if (score===undefined) {
+        const stem=c.key.replace(/(?:ex|gx|vmax|vstar|v)$/, '');
+        score=stem.length>=6 && joined.includes(stem)?49:0;
+        for (let i=0; i<lines.length; i++) {
+          const l=lines[i], top=i<5 ? 15 : 0;
+          if (l===c.key && l.length>=2) score=Math.max(score,70+top);
+          else if (c.key.length>=3 && l.includes(c.key)) score=Math.max(score,45+top+Math.min(12,c.key.length));
+          else if (i<8 && stem!==c.key && stem.length>=3 && l.includes(stem)) score=Math.max(score,51);
+          else if (i<6 && (near(c.key,l) || (l.length>4 && c.key.startsWith(l)))) score=Math.max(score,42);
+        }
+        nameScores.set(c.key,score);
+      }
+      const pair = fractions.some(f=>f.n===c.digits && f.total===c.set.official);
+      const weak = weakPairs.has(c.digits+'/'+c.set.official);
+      const num = fractions.some(f=>f.n===c.digits);
+      const promo = promos.has(c.digits) || (['svp','mep'].includes(c.set.id) && promos.has(c.set.id+c.digits));
+      if (score<40 && !pair && !weak && !promo) continue;
+      const truncated=score>=40 && fractions.some(f=>f.n.length===2 && c.digits.length===3 &&
+        c.digits.endsWith(f.n) && f.total===c.set.official);
+      score += pair ? 128 : promo ? 118 : weak ? 102 : truncated ? 87 : num ? 72 : 0;
+      if (!pair && fractions.some(f=>f.total===c.set.official)) score+=15;
+      ranked.push({card:c,score});
+    }
+    return ranked.sort((a,b)=>b.score-a.score || Number(!!b.card.image)-Number(!!a.card.image)).map(r=>r.card);
+  }
+  const names = {normal:'Normal',holofoil:'Holofoil','reverse-holofoil':'Reverse holofoil',
+    '1st-edition':'1st edition','1st-edition-holofoil':'1st edition holofoil',
+    unlimited:'Unlimited','unlimited-holofoil':'Unlimited holofoil',unknown:'Unspecified'};
+  const label = k => names[k] || k.replaceAll('-',' ').replace(/^./,x=>x.toUpperCase());
+  const cents = n => Number.isFinite(n) && n>=0 ? Math.round(n*100) : null;
+  function quote(data) {
+    const feed=data.pricing?.tcgplayer;
+    const variants = {};
+    function item(title, source, p, product) {
+      const valid=source?.unit==='USD' && p;
+      const productID = valid && p.productId || product;
+      return {title,market:valid?cents(p.marketPrice):null,low:valid?cents(p.lowPrice):null,
+        mid:valid?cents(p.midPrice):null,product:Number.isSafeInteger(productID)?productID:null,
+        updated:valid?source.updated:null};
+    }
+    for (const key of Object.keys(names)) {
+      if (feed?.[key] && typeof feed[key]==='object') variants[key]=item(label(key),feed,feed[key]);
+    }
+    const fallback={normal:'normal',holo:'holofoil',reverse:'reverse-holofoil'};
+    for (const [type,key] of Object.entries(fallback)) {
+      if (!data.variants?.[type] || variants[key]) continue;
+      if (type==='normal' && variants.unlimited || type==='holo' && variants['unlimited-holofoil']) continue;
+      variants[key]=item(label(key));
+    }
+    for (const v of data.variants_detailed||[]) {
+      const base=fallback[v.type]||v.type;
+      const first=v.stamp?.includes('1st-edition');
+      const extra=[v.subtype, v.foil, ...(v.stamp||[]), v.size==='jumbo'?'jumbo':null].filter(Boolean);
+      const title=[label(base),...extra.map(label)].join(' · ');
+      let key = base;
+      if (first && extra.length===1) key=v.type==='holo'?'1st-edition-holofoil':'1st-edition';
+      else if (extra.length && !(extra.length===1 && v.subtype==='unlimited')) key='print-'+v.variantId;
+      else if (v.type==='holo' && variants['unlimited-holofoil']) key='unlimited-holofoil';
+      else if (v.type==='normal' && variants.unlimited) key='unlimited';
+      const src=v.pricing?.tcgplayer;
+      const editionKey=v.type==='holo'?'1st-edition-holofoil':'1st-edition';
+      const prices=first?src?.[editionKey]:src?.[key] || src?.[base] || (v.foil && src?.holofoil);
+      if (!variants[key] || variants[key].market==null && prices) {
+        variants[key]=item(key.startsWith('print-') || v.subtype ? title : label(key),src,prices,v.thirdParty?.tcgplayer);
+      } else if (v.subtype==='unlimited' && key===base) variants[key].title=title;
+    }
+    if (!Object.keys(variants).length) variants.unknown=item(label('unknown'));
+    return {rarity:data.rarity, variants};
+  }
+  function preferred(q) {
+    const keys=Object.keys(q?.variants||{});
+    const priority=['normal','unlimited','holofoil','unlimited-holofoil','reverse-holofoil',...keys];
+    return priority.find(k=>q?.variants[k]?.market!=null) || keys[0] || 'unknown';
+  }
+  const conditions=['Near mint','Lightly played','Moderately played','Heavily played','Damaged'];
+  const keyOf = e => [e.id,e.variant,e.condition].join(':');
+  function upsert(entries,value,editing=null) {
+    if (!byID.has(value.id) || !conditions.includes(value.condition) || !value.variant ||
+        !Number.isSafeInteger(value.qty) || value.qty<1) throw Error('Invalid card entry');
+    const next = entries.filter(e=>keyOf(e)!==editing);
+    const index = next.findIndex(e=>keyOf(e)===keyOf(value));
+    if (index<0) next.unshift({...value});
+    else next[index]={...value,qty:next[index].qty+value.qty};
+    return next;
+  }
+  function totals(entries,prices) {
+    let qty=0, value=0, missing=0;
+    const ids=new Set(), groups=new Set();
+    for (const e of entries) {
+      qty += e.qty;
+      ids.add(e.id);
+      groups.add(byID.get(e.id).set.id);
+      const price=prices[e.id]?.variants[e.variant]?.market;
+      if (price==null) missing+=e.qty;
+      else value+=price*e.qty;
+    }
+    return {qty,value,missing,unique:ids.size,sets:groups.size};
+  }
+  function sorted(entries,prices,sort) {
+    const unit=e=>prices[e.id]?.variants[e.variant]?.market;
+    return [...entries].sort((a,b)=>{
+      const ca=byID.get(a.id), cb=byID.get(b.id);
+      const alphabetical=ca.name.localeCompare(cb.name,'en');
+      switch(sort) {
+        case 'recent':return b.added-a.added;
+        case 'price':return (unit(b)??-1)-(unit(a)??-1) || alphabetical;
+        case 'value':return (unit(b)??-1)*b.qty-(unit(a)??-1)*a.qty || alphabetical;
+        case 'quantity':return b.qty-a.qty || alphabetical;
+        case 'number':return ca.num.localeCompare(cb.num,'en',{numeric:true}) || alphabetical;
+        default:return alphabetical;
+      }
+    });
+  }
+  return {all,sets,series,byID,bySet,search,recognize,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted};
+})();
+

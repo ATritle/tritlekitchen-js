@@ -1,0 +1,514 @@
+'use strict';
+const { all,sets,byID,bySet,search,quote,preferred,conditions,keyOf,upsert,totals,sorted }=Stack;
+const bridge=window.webkit?.messageHandlers?.stack;
+const $=s=>document.querySelector(s);
+const icon=(name,size=22,fill='none')=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="${fill}" aria-hidden="true">${icons[name]}</svg>`;
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const currency=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+const money=n=>n==null?'—':currency.format(n/100);
+const count=(n,singular,plural=singular+'s')=>n.toLocaleString('en-US')+' '+(n===1?singular:plural);
+const copyCount=n=>count(n,'copy','copies');
+const round=(action,title,symbol,extra='')=>`<button class="round ${extra}" data-do="${action}" aria-label="${title}">${icon(symbol)}</button>`;
+const section=(title,action,label='View all')=>`<div class="section"><h2>${title}</h2>${action?`<button class="link" data-do="${action}">${label}${icon('ChevronRight',16)}</button>`:''}</div>`;
+const primary=(action,title,symbol)=>`<button class="primary" data-do="${action}">${symbol?icon(symbol,21):''}${title}</button>`;
+const badge=(title,kind='')=>`<span class="badge ${kind}">${esc(title)}</span>`;
+const check=(on)=>on?icon('Check',19):'';
+const spotlight=Object.keys(catalog.spotlight);
+const featuredSets=['sv03.5','swsh7','sv08.5','sv08','me01','sv10'];
+const sortOptions={recent:'Recently added',price:'Highest price',value:'Highest total value',name:'Name A–Z',number:'Card number',quantity:'Most copies'};
+const storeKey='holostack.v1';
+const seedPrices=Object.fromEntries(spotlight.map(id=>[id,quote(catalog.spotlight[id])]));
+let state={entries:[],wishlist:[],prices:{},hidden:false};
+let route={page:'home',tab:'home'}, historyStack=[], overlay=null, toastTimer;
+let sort='recent', grouped=true, rows=false, updating=false, filter='all', readOnly=false;
+const sheet=$('#sheet');
+let writes=Promise.resolve();
+function save() {
+  if (readOnly) return;
+  const snapshot=JSON.stringify(state);
+  writes=writes.then(()=>bridge?bridge.postMessage({action:'save',data:snapshot}):localStorage.setItem(storeKey,snapshot))
+    .catch(()=>notify('Storage unavailable. Your latest changes may be lost.',true));
+}
+async function start() {
+  try {
+    const json=bridge?await bridge.postMessage({action:'load'}):localStorage.getItem(storeKey);
+    if (json) {
+      const parsed=JSON.parse(json);
+      if (!Array.isArray(parsed.entries) || !parsed.wishlist || !parsed.prices || parsed.entries.some(e=>!byID.has(e.id))) throw Error();
+      state=parsed;
+    }
+  } catch {
+    readOnly=true;
+    notify('Could not open your saved collection. Storage is read-only.',true);
+  }
+  render();
+  refresh([...new Set([...state.entries.map(e=>e.id),...state.wishlist,...spotlight.slice(0,6)])],false);
+}
+function notify(text,warning=false) {
+  const msg=$('#message');
+  clearTimeout(toastTimer);
+  msg.innerHTML=icon(warning?'CircleAlert':'CircleCheck',19)+esc(text);
+  msg.className='visible'+(warning?' warning':'');
+  toastTimer=setTimeout(()=>msg.className='',warning?6000:2500);
+}
+function navigate(next,tab=false) {
+  closeSheet();
+  if (tab) historyStack=[];
+  else historyStack.push({...route,y:scrollY});
+  route={tab:route.tab,...next};
+  render();
+  window.scrollTo(0,next.y||0);
+}
+function back() {
+  const prev=historyStack.pop()||{page:route.tab,tab:route.tab};
+  closeSheet();
+  route=prev;
+  render();
+  window.scrollTo(0,prev.y||0);
+}
+function tabTo(tab){ navigate({page:tab,tab},true); }
+function openSheet(html,options={}) {
+  sheet.className=options.kind||'';
+  sheet.innerHTML=html;
+  if (!sheet.open) sheet.showModal();
+  sheet.scrollTop=0;
+  document.body.classList.add('modal');
+}
+function closeSheet() {
+  Scanner.stop();
+  if (sheet.open) sheet.close();
+  document.body.classList.remove('modal');
+  overlay=null;
+  sheet.innerHTML='';
+}
+const titlebar=(title)=>`<div class="bar"><h2>${title}</h2>${round('close','Close','X')}</div>`;
+function empty(title,subtitle,symbol,action,label) {
+  return `<div class="empty"><span>${icon(symbol,34)}</span><h2>${title}</h2><p>${subtitle}</p>${action?primary(action,label):''}</div>`;
+}
+function heart(id,extra='') {
+  const liked=state.wishlist.includes(id);
+  return `<button data-do="heart" data-id="${esc(id)}" class="round heart ${extra} ${liked?'liked':''}" aria-pressed="${liked}" aria-label="${liked?'Remove from':'Add to'} wishlist">${icon('Heart',20,liked?'currentColor':'none')}</button>`;
+}
+function cardImage(c,large=false) {
+  const src=c.image.startsWith('https:')?c.image+(large?'/high.webp':'/low.webp'):c.image;
+  return `<span class="art"><span>${icon('Layers3',25)}${esc(c.name)}</span>${src?`<img alt="${esc(c.name)}" ${large?'':'loading="lazy"'} src="${esc(src)}">`:''}</span>`;
+}
+function setLogo(s) {
+  return `<span class="logo logo-${s.series}">${icon('Layers3',25)}${s.logo?`<img loading="lazy" alt="" src="${esc(s.logo)}">`:''}</span>`;
+}
+function number(c) {
+  return '#' + decodeURIComponent(c.num)+(c.set.official && !c.set.name.includes('Promo')?'/'+c.set.official:'');
+}
+const priceFor=id=>state.prices[id]||seedPrices[id];
+const quoteFor=(id,key)=>priceFor(id)?.variants[key||preferred(priceFor(id))];
+const owned=id=>state.entries.reduce((n,e)=>n+(e.id===id?e.qty:0),0);
+function tile(c,e,showHeart=false) {
+  const p=quoteFor(c.id,e?.variant);
+  const qty=e?.qty || owned(c.id);
+  const variant=e?(p?.title||e.title||Stack.label(e.variant)):'';
+  return `<article class="tile">
+    <button class="card" data-do="card" data-id="${esc(c.id)}" ${e?`data-edit="${esc(keyOf(e))}"`:''}>
+      <span class="cover">${cardImage(c)}${qty?badge('×'+qty,'owned'):''}</span>
+      <span class="cardinfo"><strong>${esc(c.name)}</strong><small>${esc(e?variant:c.set.name)}${!e?' · '+number(c):''}</small>
+      ${e?`<small>${esc(e.condition)} · #${esc(c.num)}</small>`:''}
+      ${p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(e?.variant)}">${money(p?.market)}</b>`:''}</span>
+      ${e&&e.qty>1?`<span class="subtotal">${money(p?.market==null?null:p.market*e.qty)}<small>${copyCount(e.qty)}</small></span>`:''}
+    </button>${showHeart?heart(c.id,'tileheart'):''}
+    </article>`;
+}
+function grid(cards,kind='',hearts=false) {
+  return `<div class="grid ${kind}">${cards.map(c=>tile(c,null,hearts)).join('')}</div>`;
+}
+function setRow(s,unique) {
+  const n=s.cards.filter(c=>unique.has(c.id)).length;
+  return `<button class="set" data-do="set" data-id="${s.id}">
+    ${setLogo(s)}<span class="set-info"><strong>${esc(s.name)}</strong>
+    <small>${esc(s.seriesName)}</small>
+    <span class="progress"><i style="width:${100*n/s.cards.length}%"></i></span></span>
+    <span class="progress-count">${n} / ${s.cards.length}</span>${icon('ChevronRight',17)}</button>`;
+}
+function setList(groups) {
+  const unique=new Set(state.entries.map(e=>e.id));
+  return `<div class="setlist">${groups.map(s=>setRow(s,unique)).join('')}</div>`;
+}
+function summary() {
+  const t=totals(state.entries,state.prices);
+  const amount=state.hidden?'••••••':t.qty>0&&t.missing===t.qty?'—':money(t.value);
+  const cards=['sv03.5-199','sv03.5-200','sv08-238'];
+  const sparkles=[[52,19,16],[88,9,10],[46,72,9],[97,63,14],[64,88,13],[38,12,6],[93,79,6],[57,7,5]];
+  return `<section class="hero">
+    <div class="sparkles" aria-hidden="true">${sparkles.map(([x,y,r])=>`<i style="left:${x}%;top:${y}%;width:${r}px"></i>`).join('')}</div>
+    <div class="fan" aria-hidden="true">${cards.map(id=>cardImage(byID.get(id),true)).join('')}</div>
+    <button class="value-label" data-do="hide" aria-label="${state.hidden?'Show':'Hide'} collection value">Collection value ${icon(state.hidden?'EyeOff':'Eye',17)}</button>
+    <div class="amount ${amount.length>7?'long':''}">${amount}</div>
+    <div class="stats">${count(t.qty,'card')}<i></i>${count(t.sets,'set')}</div>
+    <button class="hero-cta" data-do="scan">${icon('ScanLine',21)} Scan card</button>
+  </section>${t.missing?`<p class="note">${copyCount(t.missing)} without a market price excluded from value.</p>`:''}`;
+}
+function home() {
+  const recent=[...new Set(sorted(state.entries,state.prices,'recent').map(e=>e.id))].slice(0,9);
+  return summary()+(recent.length?section('Recently added','tab-collection')+grid(recent.map(id=>byID.get(id)),'strip'):'')+
+    section('Card spotlight','spotlight')+grid(spotlight.slice(0,8).map(id=>byID.get(id)),'strip',true)+
+    section('Popular sets','tab-sets')+setList(featuredSets.map(id=>bySet.get(id)))+
+    '<p class="credits">TCGplayer market prices in USD via TCGdex</p>';
+}
+const navItems=[['home','House','Home'],['collection','Layers3','Collection'],['scan','ScanLine','Scan'],['sets','LibraryBig','Sets'],['wishlist','Heart','Wishlist']];
+function render() {
+  $('#tabs').innerHTML=navItems.map(([key,symbol,name])=>`<button class="${key===route.tab?'selected ':''}${key}" data-do="${key==='scan'?'scan':'tab-'+key}" ${key===route.tab?'aria-current="page"':''}><span>${icon(symbol,key==='scan'?28:23)}</span>${name}</button>`).join('');
+  const titles={collection:'Collection',wishlist:'Wishlist',sets:'Browse sets',set:bySet.get(route.id)?.name,
+    search:'Find a card',spotlight:'Card spotlight',results:'Scan results'};
+  $('#header').innerHTML=`<div class="top">
+    ${historyStack.length?round('back','Back','ChevronLeft'):''}
+    ${route.page==='home'?'<h1 class="brand"><img src="icon.png" alt="">HoloStack</h1>':`<h1>${esc(titles[route.page])}</h1>`}
+    ${route.page==='collection'||route.page==='wishlist'?round('refresh','Refresh prices','RefreshCw',updating?'rotating':''):''}
+    ${route.page==='home'?round('find','Search cards','Search'):''}
+    ${route.page!=='search'?round('settings','Settings','Settings'):''}
+    </div>`;
+  const searchBox=(placeholder='Search cards, numbers or sets')=>`<label class="search">${icon('Search',20)}<input id="query" type="search" autocomplete="off" autocapitalize="off" placeholder="${placeholder}" aria-label="${placeholder}" value="${esc(route.q)}"></label>`;
+  let prefix='';
+  if (route.page==='home') { $('#page').innerHTML=home(); return; }
+  if (route.page==='set') {
+    const s=bySet.get(route.id), unique=new Set(state.entries.map(e=>e.id));
+    const n=s.cards.filter(c=>unique.has(c.id)).length;
+    prefix=`<div class="sethero">${setLogo(s)}<div><small>${esc(s.seriesName)}</small><h2>${n} of ${s.cards.length} cards</h2><span class="progress"><i style="width:${n/s.cards.length*100}%"></i></span></div></div>`+
+      `<div class="segmented">${['All','Owned','Missing'].map(t=>`<button data-do="subset" data-id="${t}" class="${t===(route.subset||'All')?'on':''}">${t}</button>`).join('')}</div>`;
+  }
+  if (route.page==='collection') {
+    const t=totals(state.entries,state.prices);
+    prefix=`<div class="totals"><div><small>Total value</small><strong>${state.hidden?'••••':t.missing&&t.qty===t.missing?'—':money(t.value)}</strong></div><div><small>Cards</small><strong>${t.qty}</strong></div><div><small>Unique</small><strong>${t.unique}</strong></div><div><small>Sets</small><strong>${t.sets}</strong></div></div>`+
+      (t.missing?`<p class="note">${copyCount(t.missing)} unpriced and excluded from value.</p>`:'');
+  }
+  if (route.page==='results') prefix=`<div class="hint">${icon('ScanSearch',24)}<p>${route.ids.length?'Check the artwork, number and set before adding.':'No clear match. Try a closer photo or search by name and number.'}</p><button class="link" data-do="scan">Retry</button></div>`;
+  if (route.page==='spotlight') prefix='<p class="note">Featured prints · TCGplayer market prices in USD</p>';
+  if (route.page!=='spotlight') prefix+=searchBox(route.page==='sets'?'Search sets or series':route.page==='results'?'Search all cards instead':undefined);
+  $('#page').innerHTML=prefix+'<div id="contents"></div>';
+  renderContents();
+}
+function renderContents(){
+  const p=route.page, q=route.q||'', noResults=empty('No matches','Try another name or card number.','Search');
+  let body='';
+  if (p==='sets') {
+    const results=sets.filter(s=>s.key.includes(Stack.clean(q)));
+    for (const id of [...new Set(results.map(s=>s.series))]) {
+      body+=section(esc(catalog.series[id]))+setList(results.filter(s=>s.series===id));
+    }
+  } else if (p==='collection') body=collection(q);
+  else if (p==='wishlist'&&!state.wishlist.length) body=empty('Start a wishlist','Tap a heart on any card to keep it here.','Heart','find','Explore cards');
+  else {
+    let cards;
+    if (p==='set') cards=bySet.get(route.id).cards.filter(c=>route.subset==='Owned'?owned(c.id):route.subset==='Missing'?!owned(c.id):true);
+    else if (p==='results'&&!q) cards=route.ids.map(id=>byID.get(id));
+    else if (p==='wishlist') cards=state.wishlist.map(id=>byID.get(id));
+    else if (p==='spotlight'||p==='search'&&!q) cards=spotlight.map(id=>byID.get(id));
+    if (q) cards=search(q,cards);
+    if (p==='search'&&!q) body+=section('Card spotlight');
+    else if (p==='results'&&!q && cards.length) {
+      const c=cards.shift(), price=quoteFor(c.id);
+      body+=section('Closest match')+`<button class="match" data-do="card" data-id="${esc(c.id)}">
+        ${cardImage(c,true)}<span><strong>${esc(c.name)}</strong><small>${esc(c.set.name)} · ${number(c)}</small>
+        <b data-price="${esc(c.id)}">${money(price?.market)}</b>
+        <small>TCGplayer · ${esc(price?.title||'Market price')}</small>
+        <span class="link">Review card ${icon('ChevronRight',16)}</span></span></button>`;
+      if(cards.length) body+=section('Other possible matches');
+    }
+    else body+=`<div class="row controls"><small>${count(cards.length,'card')}</small>${layoutButton()}</div>`;
+    if (!cards.length) body+=p==='results'&&!q?'':noResults;
+    else {
+      const limit=route.limit||48;
+      body+=grid(cards.slice(0,limit),rows?'rows':'',p==='wishlist'||p==='spotlight'||p==='search'&&!q);
+      if (cards.length>limit) body+=`<button class="secondary more" data-do="more">Show more cards</button>`;
+    }
+  }
+  $('#contents').innerHTML=body||noResults;
+}
+function layoutButton(){
+  return round('layout',rows?'Show grid':'Show list',rows?'LayoutGrid':'Rows3','plain');
+}
+function collection(q) {
+  if (!state.entries.length) return empty('Your first card goes here','Scan a card or search the catalog to start your collection.','Layers3','scan','Scan a card')+'<button data-do="find" class="link center">Search manually</button>';
+  const groups=sets.filter(s=>state.entries.some(e=>byID.get(e.id).set.id===s.id));
+  if (!groups.some(s=>s.id===filter)) filter='all';
+  const entries=state.entries.filter(e=>filter==='all'||byID.get(e.id).set.id===filter);
+  const found=new Set(search(q,entries.map(e=>byID.get(e.id))));
+  const items=sorted(entries.filter(e=>found.has(byID.get(e.id))),state.prices,sort);
+  let body=`<div class="row controls"><button class="chip" data-do="sort">${icon('ArrowUpDown',16)}${sortOptions[sort]}</button>
+    <label class="chip">${icon('ListFilter',17)}${filter==='all'?'All sets':esc(bySet.get(filter).name)}
+    <select id="filter" aria-label="Filter by set"><option value="all">All sets</option>${groups.map(s=>`<option value="${s.id}" ${filter===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>${layoutButton()}</div>`;
+  if (!items.length) return body+empty('No matches','Try a different search or set.','Search');
+  const list=entries=>`<div class="grid ${rows?'rows':''}">${entries.map(e=>tile(byID.get(e.id),e)).join('')}</div>`;
+  if (!grouped) return body+list(items);
+  const seriesIDs=[...new Set(items.map(e=>byID.get(e.id).set.series))];
+  for (const id of seriesIDs) {
+    body+=section(esc(catalog.series[id]));
+    const seriesItems=items.filter(e=>byID.get(e.id).set.series===id);
+    for (const set of new Set(seriesItems.map(e=>byID.get(e.id).set))) {
+      const group=seriesItems.filter(e=>byID.get(e.id).set===set);
+      body+=`<button class="subgroup" data-do="set" data-id="${set.id}">${esc(set.name)} ${icon('ChevronRight',15)}<small>${count(totals(group,state.prices).qty,'card')}</small></button>`+list(group);
+    }
+  }
+  return body;
+}
+
+// A failed refresh keeps the previous, dated quote. Absent variant prices never use a different finish.
+const pending=new Map();
+const priceURL='https://api.tcgdex.net/v2/en/cards/';
+function fetchPrice(id) {
+  if (pending.has(id)) return pending.get(id);
+  const task=(async()=>{
+    let data;
+    if (bridge) data=JSON.parse(await bridge.postMessage({action:'price',id}));
+    else {
+      const res=await fetch(priceURL+id,{signal:AbortSignal.timeout(12000)});
+      if (!res.ok) throw Error('No pricing response');
+      data=await res.json();
+    }
+    if (data.id!==id || !data.name) throw Error('Mismatched card');
+    const result={...quote(data),checked:Date.now()};
+    state.prices[id]=result;
+    for (const el of document.querySelectorAll('[data-price]')) {
+      if (el.dataset.price===id) el.textContent=money(quoteFor(id,el.dataset.key)?.market);
+    }
+    return result;
+  })().finally(()=>pending.delete(id));
+  pending.set(id,task);
+  return task;
+}
+async function refresh(ids,manual=true){
+  if (updating && manual) return notify('Price update in progress');
+  const queue=ids.filter(id=>manual || Date.now()-(state.prices[id]?.checked||0)>6*3600000);
+  if (!queue.length) return manual?notify('Add a card first'):undefined;
+  if (manual) {
+    updating=true;
+    document.querySelector('[data-do="refresh"]')?.classList.add('rotating');
+  }
+  let failed=0;
+  async function run(){
+    while (queue.length) {
+      try {await fetchPrice(queue.shift());} catch {failed++;}
+      if (queue.length) await new Promise(resolve=>setTimeout(resolve,200));
+    }
+  }
+  await Promise.all([run(),run()]);
+  if(manual) updating=false;
+  save();
+  if (!$('#query')?.matches(':focus') && !sheet.open) renderKeepingScroll();
+  if (manual) notify(failed?count(failed,'price')+' couldn’t refresh. Kept saved data.':'Prices refreshed',!!failed);
+}
+function renderKeepingScroll(){
+  const strips=[...document.querySelectorAll('.strip')].map(el=>el.scrollLeft);
+  render();
+  document.querySelectorAll('.strip').forEach((el,i)=>el.scrollLeft=strips[i]||0);
+}
+function detail(id,editing) {
+  const e=state.entries.find(item=>keyOf(item)===editing);
+  const ctx=overlay={id,editing,variant:e?.variant,condition:e?.condition||conditions[0],qty:e?.qty||1,
+    title:e?.title,added:e?.added};
+  showDetail();
+  updateDetail(ctx);
+}
+async function updateDetail(ctx) {
+  ctx.loading=true;
+  ctx.failed=false;
+  paintPrice();
+  try {await fetchPrice(ctx.id);save();}
+  catch {ctx.failed=true;}
+  if (ctx===overlay) {
+    ctx.loading=false;
+    paintPrice();
+    renderKeepingScroll();
+  }
+}
+function showDetail() {
+  const {id,editing,condition,qty}=overlay;
+  const c=byID.get(id);
+  openSheet(`<div class="detail-head"><div class="bar">${round('close','Close','X')}${heart(id)}</div>
+      <button class="enlarge" aria-label="Enlarge card" data-do="zoom">${cardImage(c,true)}</button></div>
+    <div class="detail-body"><h2>${esc(c.name)}</h2>
+      <button class="link setlink" data-do="set" data-id="${c.set.id}">${esc(c.set.name)} · ${number(c)} ${icon('ChevronRight',15)}</button>
+      <div id="quote"></div>
+      <div class="fields">
+        <label>Condition<select id="condition">${conditions.map(s=>`<option ${s===condition?'selected':''}>${s}</option>`).join('')}</select></label>
+        <div>Quantity<div class="stepper"><button data-do="minus" aria-label="Decrease quantity">${icon('Minus',17)}</button><output id="qty">${qty}</output><button data-do="plus" aria-label="Increase quantity">${icon('Plus',17)}</button></div></div>
+      </div>
+      ${owned(id)?`<p class="owned-note">${icon('Layers3',15)} ${copyCount(owned(id))} in collection</p>`:''}
+      ${editing?'<button class="danger" data-do="remove">Remove from collection</button>':''}
+      <p class="note">TCGplayer via TCGdex · USD market estimate for this printing. Condition is recorded separately.</p>
+    </div>
+    <div class="savebar">${primary('save',editing?'Save changes':'Add to collection',editing?'Check':'Plus')}</div>`,{kind:'detail'});
+  paintPrice();
+}
+function paintPrice(){
+  const target=$('#quote');
+  if (!target||!overlay) return;
+  const {id,loading,failed}=overlay, q=priceFor(id);
+  const key=overlay.variant||preferred(q);
+  const p=q?.variants[key];
+  const variants={...q?.variants};
+  if (!q || variants.unknown) {
+    for (const k of ['normal','holofoil','reverse-holofoil','1st-edition','1st-edition-holofoil']) variants[k]={title:Stack.label(k)};
+  }
+  if (!variants[key]) variants[key]={title:overlay.title||Stack.label(key)};
+  const date=p?.updated?new Date(p.updated).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):null;
+  const status=loading?'Checking prices…':failed?(date?'Saved price · '+date:'Price unavailable · Retry'):date?'Updated '+date:'No quote for this printing';
+  const link=p?.product?'https://www.tcgplayer.com/product/'+p.product:'https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q='+encodeURIComponent(byID.get(id).name+' '+byID.get(id).num);
+  target.innerHTML=`<div class="prices">
+    <div><small>Market</small><strong>${money(p?.market)}</strong></div><div><small>Low</small><strong>${money(p?.low)}</strong></div><div><small>Mid</small><strong>${money(p?.mid)}</strong></div>
+    <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">TCGplayer ${icon('ArrowUpRight',15)}</a>
+    </div><button class="date" data-do="retry-price">${icon('RefreshCw',13)} ${esc(status)}</button>
+    <label>Printing ${q?.rarity?'<small>'+esc(q.rarity)+'</small>':''}
+    <select id="variant">${Object.entries(variants).map(([k,v])=>`<option value="${esc(k)}" ${k===key?'selected':''}>${esc(v.title)}</option>`).join('')}</select></label>`;
+  const saveButton=sheet.querySelector('[data-do="save"]');
+  saveButton.disabled=readOnly||!!(loading&&!q&&!overlay.variant);
+}
+function saveEntry() {
+  const {id,condition,qty,editing,added}=overlay;
+  const variant=$('#variant').value, title=$('#variant').selectedOptions[0].text;
+  if (!state.prices[id]&&seedPrices[id]) state.prices[id]=seedPrices[id];
+  state.entries=upsert(state.entries,{id,variant,title,condition,qty,added:added||Date.now()},editing);
+  save();
+  closeSheet();
+  renderKeepingScroll();
+  notify(editing?'Collection updated':byID.get(id).name+' added to collection');
+  if (bridge) bridge.postMessage({action:'success'}).catch(()=>{});
+}
+function showSort() {
+  openSheet(titlebar('Sort collection')+`<div class="options">${Object.entries(sortOptions).map(([id,label])=>`<button data-do="order" data-id="${id}">${label}${check(sort===id)}</button>`).join('')}
+  <button class="separate" data-do="group">Group by series and set <span class="switch ${grouped?'active':''}"></span></button></div>`);
+}
+function settings() {
+  openSheet(titlebar('Settings')+`<div class="options">
+    <button data-do="hide">Hide collection value <span class="switch ${state.hidden?'active':''}"></span></button>
+    <button data-do="refresh">Refresh saved prices ${icon('RefreshCw',18)}</button>
+    <button data-do="export" ${state.entries.length?'':'disabled'}>Export collection as CSV ${icon('FileDown',19)}</button>
+    <h3>Card scanner</h3>
+    <p>Fit one upright English card in the frame. Avoid glare and keep the name and number sharp. Confirm the artwork and printing before saving.</p>
+    <h3>Pricing &amp; privacy</h3>
+    <p>Card recognition runs on this device. Photos stay here. Card IDs are used to request prices and artwork from TCGdex. Your collection is saved ${bridge?'in this app':'in this browser'}.</p>
+    <p>TCGplayer market prices in USD are estimates for ungraded cards. Missing prices are excluded from totals. Open a card to check the price date.</p>
+    <p>English catalog · ${all.length.toLocaleString('en-US')} cards · ${sets.length} sets · ${catalog.date}. Data and images via <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a>. HoloStack is an independent app unaffiliated with Pokémon or TCGplayer.</p>
+    </div>`);
+}
+async function exportCSV(){
+  const records=[['Series','Set','Number','Name','Printing','Condition','Quantity','Market USD','Price date','Card ID']];
+  for (const e of state.entries) {
+    const c=byID.get(e.id), p=quoteFor(e.id,e.variant);
+    records.push([c.set.seriesName,c.set.name,c.num,c.name,p?.title||e.title,e.condition,e.qty,p?.market==null?'':(p.market/100).toFixed(2),p?.updated||'',e.id]);
+  }
+  const csv='\uFEFF'+records.map(row=>row.map(v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');
+  if(bridge) {
+    try{await bridge.postMessage({action:'share',data:csv});}catch{notify('Could not export collection',true);}
+  } else {
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    a.download='HoloStack.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  }
+}
+function scan() {
+  closeSheet();
+  if (bridge) { readCard('camera');return; }
+  openSheet(titlebar('Scan a card')+`<div class="scanbody">
+    <div id="viewfinder"><video muted autoplay playsinline></video><div class="guide"></div><p>Starting camera…</p></div>
+    <p class="note">Fit one upright English card in the frame. Keep both the name and number visible.</p>
+    ${primary('capture','Scan card','ScanLine')}
+    <button data-do="photo" class="secondary">${icon('Images',20)}Choose photo</button>
+    <button class="link center" data-do="find">Search manually</button></div>`,{kind:'scanner'});
+  const view=$('#viewfinder');
+  const shutter=sheet.querySelector('[data-do="capture"]');
+  shutter.disabled=true;
+  Scanner.start(view.querySelector('video')).then(()=>{
+    if (!view.isConnected) return;
+    view.querySelector('p').remove();
+    shutter.disabled=false;
+  }).catch(()=>{
+    view.className='unavailable';
+    view.innerHTML=icon('Camera',35)+'<p>Camera unavailable.<br>Choose a card photo or allow camera access.</p>';
+    shutter.remove();
+  });
+}
+async function readCard(source,input) {
+  const current=overlay={source};
+  openSheet(`<div class="reading">${icon('ScanLine',48)}<h2>Reading card…</h2><p>Looking for the name and number</p><button class="link" data-do="close">Cancel</button></div>`);
+  try {
+    const text=bridge?await bridge.postMessage({action:source}):await Scanner.read(input);
+    if (current!==overlay) return;
+    if (text===null) {closeSheet();return;}
+    const matches=Stack.recognize(text).slice(0,120);
+    if(route.page==='results') back();
+    navigate({page:'results',ids:matches.map(c=>c.id)});
+    if (matches.length) refresh([matches[0].id],false);
+  } catch {
+    if (current!==overlay) return;
+    openSheet(titlebar('Scan a card')+`<div class="scanbody">${empty('Couldn’t read this card',bridge?'Allow camera access in Settings or try a photo.':'Use a clear card photo in the local preview.','Camera','scan','Retry camera')}
+      <button data-do="photo" class="secondary">Choose photo</button><button class="link center" data-do="find">Search manually</button></div>`);
+  }
+}
+document.addEventListener('click',event=>{
+  const b=event.target.closest('[data-do]');
+  if (!b) return;
+  const {do:action,id,edit}=b.dataset;
+  if (action.startsWith('tab-')) return tabTo(action.slice(4));
+  switch(action) {
+    case 'back':back();break;
+    case 'close':closeSheet();break;
+    case 'settings':settings();break;
+    case 'export':exportCSV();break;
+    case 'find':navigate({page:'search'});$('#query').focus();break;
+    case 'scan':scan();break;
+    case 'photo':if(bridge)readCard('photo');else $('#upload').click();break;
+    case 'capture':readCard('capture',Scanner.capture());break;
+    case 'spotlight':navigate({page:'spotlight'});refresh(spotlight,false);break;
+    case 'set':navigate({page:'set',id});break;
+    case 'subset':route.subset=id;route.limit=48;render();break;
+    case 'layout':rows=!rows;renderContents();break;
+    case 'more':route.limit=(route.limit||48)+96;renderContents();break;
+    case 'card':detail(id,edit);break;
+    case 'zoom':sheet.classList.toggle('expanded');break;
+    case 'retry-price':if(!overlay.loading)updateDetail(overlay);break;
+    case 'hide':state.hidden=!state.hidden;save();renderKeepingScroll();if(sheet.open)settings();break;
+    case 'sort':showSort();break;
+    case 'group':grouped=!grouped;showSort();renderContents();break;
+    case 'order':sort=id;closeSheet();renderContents();break;
+    case 'plus':case 'minus':overlay.qty=Math.max(1,overlay.qty+(action==='plus'?1:-1));$('#qty').value=overlay.qty;break;
+    case 'save':saveEntry();break;
+    case 'remove':
+      openSheet(titlebar('Remove card?')+`<div class="options"><p>Remove ${copyCount(state.entries.find(e=>keyOf(e)===overlay.editing).qty)} of ${esc(byID.get(overlay.id).name)} in this printing and condition?</p>
+      <button class="danger" data-do="confirm">Remove</button><button data-do="cancel-remove">Cancel</button></div>`);break;
+    case 'cancel-remove':showDetail();break;
+    case 'confirm':state.entries=state.entries.filter(e=>keyOf(e)!==overlay.editing);save();closeSheet();render();notify('Removed from collection');break;
+    case 'refresh':closeSheet();refresh([...new Set([...state.entries.map(e=>e.id),...state.wishlist])]);break;
+    case 'heart':{
+      const had=state.wishlist.includes(id);
+      state.wishlist=had?state.wishlist.filter(x=>x!==id):[id,...state.wishlist];
+      save();renderKeepingScroll();
+      if (sheet.open) b.outerHTML=heart(id);
+      if (!had&&!priceFor(id)) fetchPrice(id).then(()=>{save();renderKeepingScroll();}).catch(()=>{});
+      if (!sheet.open) notify(had?'Removed from wishlist':'Added to wishlist');
+      break;
+    }
+  }
+});
+document.addEventListener('input',event=>{
+  if(event.target.id==='query') {
+    route.q=event.target.value; route.limit=48;renderContents();
+  }
+});
+document.addEventListener('change',event=>{
+  const el=event.target;
+  switch(el.id) {
+    case 'filter':filter=el.value;renderContents();break;
+    case 'variant':overlay.variant=el.value;overlay.title=el.selectedOptions[0].text;paintPrice();break;
+    case 'condition':overlay.condition=el.value;break;
+    case 'upload':if(el.files[0]) {Scanner.stop();readCard('photo',el.files[0]);el.value='';}break;
+  }
+});
+document.addEventListener('error',event=>{
+  if(event.target.tagName==='IMG') event.target.remove();
+},true);
+sheet.addEventListener('cancel',e=>{e.preventDefault();closeSheet();});
+sheet.addEventListener('click',e=>{
+  if(e.target===sheet) {
+    const r=sheet.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeSheet();
+  }
+});
+start();
