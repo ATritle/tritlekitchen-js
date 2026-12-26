@@ -245,3 +245,59 @@ dialog::backdrop{background:#0b142b66;backdrop-filter:blur(3px)}
 @media(max-width:365px){.brand{font-size:20px;gap:6px}.brand img{width:30px}.scan-actions button{font-size:13px}}
 @media(min-width:970px){.top .brand{max-width:31%}}
 @media(prefers-reduced-motion:reduce){#viewfinder video{transition:none}}
+
+/* Keep the counter and review action reachable without moving the camera. */
+.scanner [hidden],.scanner.has-batch [data-do=photo]{display:none}
+.scan-toggles{display:grid;grid-template-columns:1fr 1fr;margin:1px 0 7px}
+.scan-toggles button,.scan-toggles #auto-scan{font-size:14px;min-height:44px;justify-content:space-between;padding:0 14px 0 1px;margin:0}
+.scan-toggles button:last-child{padding:0 1px 0 14px;position:relative}
+.scan-toggles button:last-child:before{position:absolute;content:'';left:0;top:22%;bottom:22%;width:1px;background:var(--line)}
+.scan-toggles button:disabled{opacity:1}
+#batch-review{background:var(--primary);border-radius:15px;box-shadow:0 4px 15px #364ff127;width:100%;color:white;gap:11px;justify-content:flex-start;padding:9px 14px 9px 11px;text-align:left;font-size:16px;line-height:1.25}
+#batch-review img{width:30px;height:42px;object-fit:cover;border-radius:3px}
+#batch-review span{min-width:0;flex:1}
+#batch-review small{font-size:12px;color:#e6ecff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#batch-review b{display:flex;align-items:center;gap:3px}
+.scanner.has-batch [data-do=capture]{box-shadow:none;background:none;color:var(--primary);min-height:40px;font-size:14px;margin:3px 0 0}
+.scanner.has-batch #viewfinder{width:min(100%,39dvh,calc((92dvh - 306px - var(--top) - var(--bottom)) * .716))}
+.batch-body{padding:0 19px 12px}
+.batch-sheet,.batch-choices{padding:0}
+.batch-sheet .bar,.batch-choices .bar{position:sticky;top:0;background:white;z-index:2;border-bottom:1px solid var(--line);padding:13px 19px}
+.batch-tools{margin:3px 0}
+.batch-tools .link:last-child{font-weight:550;color:var(--muted)}
+.batch-body>small{font-size:13px;margin:0 0 12px}
+.batch-row{padding:15px 0;border-top:1px solid var(--line)}
+.batch-match{flex:1;min-width:0;text-align:left;align-items:center;justify-content:flex-start;gap:6px}
+.batch-match .shot,.batch-match .art{width:clamp(40px,12.5vw,58px);flex-shrink:0;aspect-ratio:63/88;object-fit:cover;border-radius:5px}
+.batch-info{min-width:0;margin-left:4px;flex:1}
+.batch-info strong{display:block;font-size:16px;line-height:1.15;overflow-wrap:anywhere}
+.batch-info small{display:block;margin-top:3px;font-size:12px;line-height:1.25}
+.batch-info .link{display:flex;align-items:center;min-height:22px;font-size:13px;margin-top:3px}
+.batch-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;align-self:stretch;justify-content:space-between}
+.batch-side .round{color:var(--muted);margin:-7px -8px 0 0}
+.batch-side b{font-size:14px;color:#117451}
+.batch-fields{display:grid;align-items:center;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;gap:6px;margin-top:12px}
+.batch-fields select,.batch-fields .stepper{min-width:0;width:100%;border:1px solid #dfe3ed;border-radius:11px;background:white;color:var(--ink);font-size:13px;font-weight:600;min-height:40px;padding:0 6px;margin:0;text-overflow:ellipsis}
+.batch-fields .stepper{padding:0}
+.batch-fields .stepper button{height:38px;width:32px}
+.batch-fields output{min-width:14px;text-align:center}
+#batch-footer{z-index:1;padding-top:9px}
+#batch-footer p{font-size:13px;text-align:center;font-weight:600;margin:0 0 8px;color:var(--muted)}
+#batch-footer p[role=alert]{color:#b03a39}
+.batch-choices .bar{justify-content:flex-start}
+.batch-choices .search{position:sticky;top:63px;z-index:1}
+.compare-shot{max-height:28dvh;max-width:48%;margin:16px auto;border-radius:8px}
+#batch-options button{width:100%;text-align:left;justify-content:flex-start;gap:13px;min-height:80px;border-bottom:1px solid var(--line)}
+#batch-options .art{width:45px;flex-shrink:0}
+#batch-options button>span:last-of-type{flex:1}
+#batch-options svg{color:var(--primary)}
+@media(max-width:365px){
+  .batch-body{padding-inline:12px}
+  .batch-fields select{font-size:12px;padding:0 3px}
+  .scan-toggles button,.scan-toggles #auto-scan{font-size:13px;gap:4px}
+}
+@media(max-height:730px){
+  .scanner .bar{padding-top:9px}
+  .scanner .scanbody{padding-bottom:4px}
+  .scanner .scan-toggles{margin-bottom:1px}
+}

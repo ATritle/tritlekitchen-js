@@ -17,16 +17,19 @@ globalThis.Scanner = (() => {
     const {scale,dx,dy}=Framing.zoom(box);
     video.style.transform='translate('+100*dx+'%,'+100*dy+'%) scale('+scale+')';
   }
-  function configure(mode,auto) {
+  function configure(mode,auto,batch=false) {
     if(!active) return;
-    Object.assign(active,{mode,auto,box:null});
-    active.tracker.reset();
+    const changed=active.mode!==mode || active.batch!==batch;
+    Object.assign(active,{mode,auto,batch,box:null,current:null});
+    if(changed) active.tracker.reset();
+    else active.tracker.hold.reset();
     frame(Framing.presets[mode]);
     active.status('waiting');
   }
-  async function start(element,{mode,auto,status,onCapture}) {
+  async function start(element,{mode,auto,batch,status,onCapture,canCapture=()=>true}) {
     stop();
     const token=generation;
+    warm().catch(()=>{}); // Start the worker while the camera opens.
     // Use the same lens and field of view as the original holder calibration.
     const input=await navigator.mediaDevices.getUserMedia({video:{
       facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}
@@ -40,17 +43,17 @@ globalThis.Scanner = (() => {
       throw error;
     }
     if(token!==generation) return;
-    const tracker=new Framing.SteadyCard();
+    const tracker=new Framing.BatchTracker();
     const sample=document.createElement('canvas');
     sample.width=Framing.W; sample.height=Framing.H;
     const ctx=sample.getContext('2d',{willReadFrequently:true});
     let lastTime=-1,misses=0;
     active={tracker,status};
-    configure(mode,auto);
+    configure(mode,auto,batch);
     function check(){
       if(token!==generation || !element.isConnected) return;
       if(document.hidden || element.paused || element.readyState<2 || !element.videoWidth){
-        tracker.reset();
+        tracker.hold.reset();
         return;
       }
       if(lastTime===element.currentTime) return;
@@ -58,26 +61,33 @@ globalThis.Scanner = (() => {
       const w=sample.width,h=sample.height;
       ctx.drawImage(element,...Framing.viewport(element.videoWidth,element.videoHeight),0,0,w,h);
       const result=Framing.detect(ctx.getImageData(0,0,w,h).data,active.mode);
+      active.current=result;
       if(result) {
         misses=0;
         active.box=result.box;
         frame(result.box);
-        status('steady');
       } else {
-        status('waiting');
         if(++misses>=3 && active.box){
           active.box=null;
           frame(Framing.presets[active.mode]);
         }
       }
-      if(active.auto && tracker.update(result,performance.now())) onCapture(capture());
+      if(active.batch && !canCapture()) {
+        tracker.hold.reset();
+        status('busy');
+        return;
+      }
+      if(active.auto && tracker.update(result,performance.now())) {
+        status('swap');
+        onCapture(capture());
+      } else status(active.auto && tracker.waitingForSwap?'swap':result?'steady':'waiting');
     }
     timer=setInterval(check,125);
     check();
   }
-  function crop(image,x,y,width,height,threshold) {
+  function crop(image,x,y,width,height,threshold,resolution=width<.2?2500:1800) {
     const canvas=document.createElement('canvas');
-    canvas.width=Math.round((width<.2?2500:1800)*width);
+    canvas.width=Math.round(resolution*width);
     canvas.height=Math.round(canvas.width*image.height*height/(image.width*width));
     const ctx=canvas.getContext('2d');
     ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -101,7 +111,8 @@ globalThis.Scanner = (() => {
     canvas.width=Math.round(source[2]);
     canvas.height=Math.round(source[3]);
     canvas.getContext('2d').drawImage(video,...source,0,0,canvas.width,canvas.height);
-    stop();
+    if(active.batch) active.tracker.captured(active.current);
+    else stop();
     return canvas;
   }
   async function engine() {
@@ -115,22 +126,42 @@ globalThis.Scanner = (() => {
     await worker.setParameters({tessedit_pageseg_mode:'11'});
     return worker;
   }
+  function warm() {
+    return ready??=engine().catch(err=>{ready=null;throw err;});
+  }
   async function readImage(input) {
     const img=input instanceof Blob?await createImageBitmap(input):input;
     try {
       if (img.width<100 || img.height<100 || img.height>img.width*4) throw Error('Invalid card dimensions');
-      const worker=await (ready??=engine().catch(err=>{ready=null;throw err;}));
+      const worker=await warm();
       const lines=[];
       async function region(...args) {
-        const r=await worker.recognize(crop(img,...args));
-        lines.push(r.data.text);
+        const piece=crop(img,...args);
+        try { lines.push((await worker.recognize(piece)).data.text); }
+        finally {piece.width=piece.height=0;}
       }
+      const hasNumber=()=>/\d{1,3}\s*\/\s*\d{2,3}/.test(lines.join(' '));
       if(!(input instanceof Blob)) {
-        // A single line of dark title text often survives shadows better than
-        // a whole-frame read. Limit the focused passes to live camera frames.
+        // Read only the title and number bands on camera crops. Detailed
+        // artwork and the attacks are expensive and tend to add noise.
         await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:''});
         await region(.18,.03,.45,.055,70);
-        await region(.17,.023,.54,.071,100);
+        if(!Stack.hasTitle(lines[0])) await region(.17,.023,.54,.071,100);
+        if(!lines.some(Stack.hasTitle)) {
+          await worker.setParameters({tessedit_pageseg_mode:'11'});
+          await region(0,0,1,.115,110,1300);
+          if(!lines.some(Stack.hasTitle)) await region(0,.025,1,.137,0,1250);
+        }
+        await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789/'});
+        await region(.16,.942,.12,.028);
+        if(!hasNumber()) await region(.16,.942,.12,.028,120);
+        if(!hasNumber()) {
+          await worker.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''});
+          await region(.02,.9,.4,.08,85,1450);
+          if(!hasNumber()) await region(.68,.915,.29,.065,0,1500);
+          if(!hasNumber() && !lines.some(Stack.hasTitle)) await region(0,.87,1,.117,0,1300);
+        }
+        return lines.join('\n');
       }
       await worker.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''});
       await region(0,0,1,.115,110);
@@ -141,17 +172,13 @@ globalThis.Scanner = (() => {
       await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789/'});
       await region(.16,.942,.12,.028);
       await region(.16,.942,.12,.028,120);
-      if(!(input instanceof Blob) && !/\d+\s*\/\s*\d+/.test(lines.join(' '))) {
-        await worker.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''});
-        await region(.06,.50,.90,.36);
-      }
       return lines.join('\n');
     } finally {img.close?.();}
   }
   // Cancel and reopen can overlap. Never mix two cards' settings on the same worker.
   let queue=Promise.resolve();
-  function read(input){
-    const job=queue.then(()=>readImage(input));
+  function read(input,valid=()=>true){
+    const job=queue.then(()=>valid()?readImage(input):'');
     queue=job.catch(()=>{});
     return job;
   }
@@ -174,27 +201,47 @@ globalThis.Scanner = (() => {
     }
     return values;
   }
+  // Reuse compact artwork fingerprints across a stack of cards. Keep the cache
+  // bounded and never retain a camera frame or send one to the image service.
+  const prints=new Map();
+  function fingerprint(card) {
+    const cached=prints.get(card.id);
+    if(cached) return cached;
+    const img=new Image();
+    img.crossOrigin='anonymous';
+    img.src=card.image.startsWith('https:')?card.image+'/low.webp':card.image;
+    const job=img.decode().then(()=>signature(img)).catch(()=>null);
+    if(prints.size>=256) prints.delete(prints.keys().next().value);
+    prints.set(card.id,job);
+    return job;
+  }
   async function comparePrintings(input,cards,text) {
-    if(!cards.length || /\d{1,3}\s*\/\s*\d{2,3}/.test(text)) return;
-    const candidates=cards.filter(c=>c.key===cards[0].key && c.image).slice(0,12);
-    if(candidates.length<2) return;
+    const n=cards[0];
+    if(n && /\d{1,3}\s*\/\s*\d{2,3}/.test(text) && Stack.clean(text).replaceAll(' ','').includes(n.key)
+       && new RegExp('\\b0*'+n.digits+'\\s*/\\s*'+n.set.official+'\\b','i').test(text)) return true;
     const sample=signature(input);
     const scores=[];
-    const lookups=candidates.map(async card=>{
-      const img=new Image();
-      img.crossOrigin='anonymous';
-      img.src=card.image.startsWith('https:')?card.image+'/low.webp':card.image;
-      await img.decode();
-      const reference=signature(img);
-      const score=reference.reduce((total,v,i)=>total+v*sample[i],0)/sample.length;
-      scores.push({card,score});
-    });
-    await Promise.race([Promise.allSettled(lookups),new Promise(resolve=>setTimeout(resolve,1400))]);
-    scores.sort((a,b)=>b.score-a.score);
-    if(scores[0]?.score>.75 && scores[0].score-(scores[1]?.score||0)>.08){
-      const index=cards.indexOf(scores[0].card);
-      if(index>0) cards.unshift(...cards.splice(index,1));
+    async function compare(card) {
+      const ref=await fingerprint(card);
+      if(ref) scores.push({card,score:ref.reduce((s,v,i)=>s+v*sample[i],0)/sample.length});
     }
+    function promote(threshold) {
+      scores.sort((a,b)=>b.score-a.score);
+      if(!scores[0] || scores[0].score<threshold || scores[0].score-(scores[1]?.score||0)<.08) return false;
+      const card=scores[0].card,index=cards.indexOf(card);
+      if(index>0) cards.splice(index,1);
+      if(index!==0) cards.unshift(card);
+      return true;
+    }
+    const timeout=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    await Promise.race([Promise.all(Object.keys(catalog.spotlight).map(id=>compare(Stack.byID.get(id)))),timeout(250)]);
+    if(promote(.93))return true;
+    if(!n)return false;
+    const stem=k=>k.replace(/(?:ex|gx|vmax|vstar|v)$/,'');
+    const candidates=cards.filter(c=>c.image.startsWith('https:') && stem(c.key)===stem(n.key)).slice(0,12);
+    const lookups=candidates.map(compare);
+    await Promise.race([Promise.allSettled(lookups),timeout(650)]);
+    return promote(.75);
   }
   return {start,stop,capture,read,configure,comparePrintings};
 })();

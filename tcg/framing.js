@@ -166,6 +166,49 @@ globalThis.Framing=(()=>{
       return this.fired;
     }
   }
-  return {W,H,presets,viewport,cropRect,zoom,detect,SteadyCard};
+  // A short detection dropout (e.g. glare) must not release a captured card.
+  // Compare a blurred, brightness-independent view of the artwork so a direct
+  // swap can rearm the scanner even when the tray never looks empty.
+  function appearance(sample) {
+    const values=[];
+    let mean=0;
+    for(let y=2;y<26;y+=3) for(let x=1;x<19;x+=3) {
+      let sum=0;
+      for(let r=0;r<3;r++)for(let k=0;k<3;k++)sum+=sample[20*(y+r)+x+k];
+      values.push(sum/9);mean+=sum/9;
+    }
+    return values.map(v=>v-mean/values.length);
+  }
+  class BatchTracker {
+    constructor(){this.hold=new SteadyCard();this.reset();}
+    reset(){this.previous=null;this.missing=0;this.hold.reset();}
+    captured(frame) {
+      this.previous=frame?appearance(frame.sample):null;
+      this.missing=0;
+      this.hold.reset();
+    }
+    update(frame,time) {
+      if(!frame) {
+        this.hold.reset();
+        if(++this.missing>=3) this.previous=null;
+        return false;
+      }
+      this.missing=0;
+      if(this.previous) {
+        const a=appearance(frame.sample),b=this.previous;
+        let dot=0,aa=0,bb=0;
+        for(let i=0;i<a.length;i++){dot+=a[i]*b[i];aa+=a[i]**2;bb+=b[i]**2;}
+        if(dot>=.82*Math.sqrt(aa*bb)){
+          this.hold.reset();
+          return false;
+        }
+      }
+      if(!this.hold.update(frame,time)) return false;
+      this.captured(frame);
+      return true;
+    }
+    get waitingForSwap(){return !!this.previous && !this.hold.first;}
+  }
+  return {W,H,presets,viewport,cropRect,zoom,detect,SteadyCard,BatchTracker};
 })();
 

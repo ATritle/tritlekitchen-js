@@ -24,11 +24,32 @@ let route={page:'home',tab:'home'}, historyStack=[], overlay=null, toastTimer;
 let sort='recent', grouped=true, rows=false, updating=false, filter='all', readOnly=false;
 const sheet=$('#sheet');
 let writes=Promise.resolve();
+function writeState(value) {
+  const data=JSON.stringify(value);
+  return bridge?bridge.postMessage({action:'save',data}):localStorage.setItem(storeKey,data);
+}
 function save() {
   if (readOnly) return;
-  const snapshot=JSON.stringify(state);
-  writes=writes.then(()=>bridge?bridge.postMessage({action:'save',data:snapshot}):localStorage.setItem(storeKey,snapshot))
+  writes=writes.then(()=>writeState(state))
     .catch(()=>notify('Storage unavailable. Your latest changes may be lost.',true));
+}
+// Queue a single atomic write behind any in-flight preferences or prices.
+// Never mutate live holdings if the device cannot store the entire batch.
+function persistBatch(values) {
+  const task=writes.then(async()=>{
+    if(readOnly)throw Error('Storage unavailable');
+    let entries=state.entries;
+    for(const value of values) {
+      entries=upsert(entries,value);
+      if(!state.prices[value.id]&&seedPrices[value.id])state.prices[value.id]=seedPrices[value.id];
+    }
+    await writeState({...state,entries});
+    state.entries=entries;
+    // A quote may have arrived while native storage was writing.
+    for(const id of new Set(values.filter(v=>v.variant==='auto').map(v=>v.id)))resolvePrinting(id);
+  });
+  writes=task.catch(()=>{});
+  return task;
 }
 async function start() {
   try {
@@ -253,6 +274,19 @@ function collection(q) {
 // A failed refresh keeps the previous, dated quote. Absent variant prices never use a different finish.
 const pending=new Map();
 const priceURL='https://api.tcgdex.net/v2/en/cards/';
+// When the user leaves an unpriced scan on Auto, resolve its finish once
+// metadata arrives. An explicit finish always wins, even if it has no quote.
+function resolvePrinting(id) {
+  const q=state.prices[id],variant=preferred(q);
+  if(variant==='unknown')return;
+  const rows=state.entries.filter(e=>e.id===id && e.variant==='auto');
+  if(!rows.length)return;
+  for(const e of rows) {
+    state.entries=upsert(state.entries,{...e,variant,title:q.variants[variant].title},keyOf(e));
+  }
+  save();
+  if(!sheet.open && !$('#query')?.matches(':focus'))renderKeepingScroll();
+}
 function fetchPrice(id) {
   if (pending.has(id)) return pending.get(id);
   const task=(async()=>{
@@ -266,6 +300,7 @@ function fetchPrice(id) {
     if (data.id!==id || !data.name) throw Error('Mismatched card');
     const result={...quote(data),checked:Date.now()};
     state.prices[id]=result;
+    resolvePrinting(id);
     for (const el of document.querySelectorAll('[data-price]')) {
       if (el.dataset.price===id) el.textContent=money(quoteFor(id,el.dataset.key)?.market);
     }
@@ -308,6 +343,7 @@ function detail(id,editing) {
   updateDetail(ctx);
 }
 async function updateDetail(ctx) {
+  if (Date.now()-(state.prices[ctx.id]?.checked||0)<60000 && !ctx.failed && !ctx.retry) return;
   ctx.loading=true;
   ctx.failed=false;
   paintPrice();
@@ -338,17 +374,21 @@ function showDetail() {
     <div class="savebar">${primary('save',editing?'Save changes':'Add to collection',editing?'Check':'Plus')}</div>`,{kind:'detail'});
   paintPrice();
 }
+function printingOptions(q,key,title) {
+  const variants={...q?.variants};
+  if (!q || variants.unknown) {
+    for (const k of ['normal','holofoil','reverse-holofoil','1st-edition','1st-edition-holofoil']) variants[k]={title:Stack.label(k)};
+  }
+  if (!variants[key]) variants[key]={title:title||Stack.label(key)};
+  return variants;
+}
 function paintPrice(){
   const target=$('#quote');
   if (!target||!overlay) return;
   const {id,loading,failed}=overlay, q=priceFor(id);
   const key=overlay.variant||preferred(q);
   const p=q?.variants[key];
-  const variants={...q?.variants};
-  if (!q || variants.unknown) {
-    for (const k of ['normal','holofoil','reverse-holofoil','1st-edition','1st-edition-holofoil']) variants[k]={title:Stack.label(k)};
-  }
-  if (!variants[key]) variants[key]={title:overlay.title||Stack.label(key)};
+  const variants=printingOptions(q,key,overlay.title);
   const date=p?.updated?new Date(p.updated).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):null;
   const status=loading?'Checking prices…':failed?(date?'Saved price · '+date:'Price unavailable · Retry'):date?'Updated '+date:'No quote for this printing';
   const link=p?.product?'https://www.tcgplayer.com/product/'+p.product:'https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q='+encodeURIComponent(byID.get(id).name+' '+byID.get(id).num);
@@ -382,7 +422,7 @@ function settings() {
     <button data-do="refresh">Refresh saved prices ${icon('RefreshCw',18)}</button>
     <button data-do="export" ${state.entries.length?'':'disabled'}>Export collection as CSV ${icon('FileDown',19)}</button>
     <h3>Card scanner</h3>
-    <p>Place one upright English card in the holder and let it settle for automatic capture. Use Handheld for a wider view. Confirm the artwork and printing before saving.</p>
+    <p>Leave Batch and Auto scan on to scan a stack. Swap cards when the count goes up. For identical copies, clear the holder briefly between cards. Tap Review to check matches and save the batch before you reload. Use Handheld for a wider view.</p>
     <h3>Pricing &amp; privacy</h3>
     <p>Card recognition runs on this device. Photos stay here. Card IDs are used to request prices and artwork from TCGdex. Your collection is saved ${bridge?'in this app':'in this browser'}.</p>
     <p>TCGplayer market prices in USD are estimates for ungraded cards. Missing prices are excluded from totals. Open a card to check the price date.</p>
@@ -407,9 +447,10 @@ async function exportCSV(){
 function scanStatus(status) {
   const view=$('#viewfinder');
   if(!view || !$('#scan-status'))return;
-  const found=status==='steady';
+  const found=status==='steady'||status==='swap';
   view.classList.toggle('detected',found);
-  const label=found?(state.autoScan===false?'Card detected':'Hold still… scanning automatically'):
+  const label=status==='busy'?'Processing scans… leave the next card in place':
+    status==='swap'?'Captured · Swap cards now':found?(state.autoScan===false?'Card detected':'Hold still… scanning automatically'):
     (state.scanMode==='handheld'?'Fit the whole card inside the guide':'Place one card in the holder');
   if($('#scan-status').textContent!==label) $('#scan-status').textContent=label;
 }
@@ -421,41 +462,53 @@ function cameraPreferences() {
   }
   $('#auto-scan').setAttribute('aria-checked',String(auto));
   $('#auto-scan .switch').classList.toggle('active',auto);
-  Scanner.configure(mode,auto);
+  Batch.controls();
+  Scanner.configure(mode,auto,Batch.enabled());
 }
-function scan() {
+function captured(image) {
+  if (!image) return;
+  if(Batch.enabled()) Batch.capture(image);
+  else readCard('capture',image);
+}
+function scan(resume=false) {
+  if(!resume && Batch.hasItems()) {Batch.review();return;}
   closeSheet();
   if (bridge) { readCard('camera');return; }
-  openSheet(titlebar('Scan a card')+`<div class="scanbody">
+  openSheet(titlebar('Scan cards')+`<div class="scanbody">
     <div class="segmented" aria-label="Camera framing">
       <button data-do="mode" data-id="holder">Holder · 2.8×</button>
       <button data-do="mode" data-id="handheld">Handheld · 1×</button>
     </div>
     <div id="viewfinder"><video muted autoplay playsinline></video><div class="guide"></div><p>Starting camera…</p></div>
     <p class="note" id="scan-status" role="status">Starting camera…</p>
-    <button role="switch" id="auto-scan" data-do="auto">Auto scan<span class="switch"></span></button>
+    <div class="scan-toggles">
+      <button role="switch" id="auto-scan" data-do="auto">Auto scan<span class="switch"></span></button>
+      <button role="switch" id="batch-mode" data-do="batch-toggle">Batch<span class="switch"></span></button>
+    </div>
+    <button hidden id="batch-review" data-do="batch-review" aria-live="polite"></button>
     <div class="scan-actions">${primary('capture','Capture now','Camera')}
     <button data-do="photo" class="secondary">${icon('Images',20)}Choose photo</button></div>
-    <button class="link center" data-do="find">Search manually</button></div>`,{kind:'scanner'});
+    <button class="link center" id="scan-links" data-do="find">Search manually</button></div>`,{kind:'scanner'});
   const view=$('#viewfinder');
   const shutter=sheet.querySelector('[data-do="capture"]');
   shutter.disabled=true;
   cameraPreferences();
   Scanner.start(view.querySelector('video'),{
     mode:state.scanMode||'holder',auto:state.autoScan!==false,status:scanStatus,
-    onCapture:image=>{if(image&&view.isConnected)readCard('capture',image);}
+    batch:Batch.enabled(),canCapture:Batch.hasRoom,
+    onCapture:image=>{if(view.isConnected)captured(image);}
   }).then(()=>{
     if (!view.isConnected) return;
     view.querySelector('p').remove();
     cameraPreferences();
-    shutter.disabled=false;
+    shutter.disabled=!Batch.hasRoom();
   }).catch(()=>{
     if(!view.isConnected) return;
     Scanner.stop();
     view.className='unavailable';
     view.innerHTML=icon('Camera',35)+'<p>Camera unavailable.<br>Choose a card photo or allow camera access.</p>';
     shutter.remove();
-    $('#auto-scan').remove();
+    sheet.querySelector('.scan-toggles').hidden=true;
     $('#scan-status').remove();
     sheet.querySelector('.segmented').remove();
   });
@@ -464,9 +517,10 @@ async function readCard(source,input) {
   const current=overlay={source};
   openSheet(`<div class="reading">${icon('ScanLine',48)}<h2>Reading card…</h2><p>Looking for the name and number</p><button class="link" data-do="close">Cancel</button></div>`);
   try {
-    const text=bridge?await bridge.postMessage({action:source}):await Scanner.read(input);
+    const text=bridge?await bridge.postMessage({action:source,resume:Batch.hasItems()?'yes':'no'}):await Scanner.read(input,()=>current===overlay);
     if (current!==overlay) return;
-    if (text===null) {closeSheet();return;}
+    if (Array.isArray(text)) {Batch.native(text);return;}
+    if (text===null) {if(Batch.hasItems())Batch.review();else closeSheet();return;}
     const matches=Stack.recognize(text).slice(0,120);
     if (!bridge && source==='capture') {
       await Scanner.comparePrintings(input,matches,text);
@@ -488,7 +542,7 @@ document.addEventListener('click',event=>{
   if (action.startsWith('tab-')) return tabTo(action.slice(4));
   switch(action) {
     case 'back':back();break;
-    case 'close':closeSheet();break;
+    case 'close':Batch.dismiss();break;
     case 'settings':settings();break;
     case 'export':exportCSV();break;
     case 'find':navigate({page:'search'});$('#query').focus();break;
@@ -498,7 +552,7 @@ document.addEventListener('click',event=>{
     case 'auto':state.autoScan=state.autoScan===false;cameraPreferences();save();break;
     case 'capture':{
       const image=Scanner.capture();
-      if(image)readCard('capture',image);
+      captured(image);
       break;
     }
     case 'spotlight':navigate({page:'spotlight'});refresh(spotlight,false);break;
@@ -508,7 +562,7 @@ document.addEventListener('click',event=>{
     case 'more':route.limit=(route.limit||48)+96;renderContents();break;
     case 'card':detail(id,edit);break;
     case 'zoom':sheet.classList.toggle('expanded');break;
-    case 'retry-price':if(!overlay.loading)updateDetail(overlay);break;
+    case 'retry-price':if(!overlay.loading){overlay.retry=true;updateDetail(overlay);}break;
     case 'hide':state.hidden=!state.hidden;save();renderKeepingScroll();if(sheet.open)settings();break;
     case 'sort':showSort();break;
     case 'group':grouped=!grouped;showSort();renderContents();break;
@@ -549,11 +603,11 @@ document.addEventListener('change',event=>{
 document.addEventListener('error',event=>{
   if(event.target.tagName==='IMG') event.target.remove();
 },true);
-sheet.addEventListener('cancel',e=>{e.preventDefault();closeSheet();});
+sheet.addEventListener('cancel',e=>{e.preventDefault();Batch.dismiss();});
 sheet.addEventListener('click',e=>{
   if(e.target===sheet) {
     const r=sheet.getBoundingClientRect();
-    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeSheet();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)Batch.dismiss();
   }
 });
 start();

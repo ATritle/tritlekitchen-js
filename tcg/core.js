@@ -26,18 +26,23 @@ globalThis.Stack = (() => {
     return group;
   }).reverse();
   const all = sets.flatMap(s=>s.cards);
+  const titles=new Set(all.map(c=>c.key));
+  const hasTitle=text=>String(text).split(/\r?\n/).some(s=>{
+    const key=compact(s);
+    return key.length>=3 && titles.has(key);
+  });
   function search(input, cards=all) {
     const q = clean(input);
     if (!q) return cards;
     if (byID.has(input.trim()) && cards.includes(byID.get(input.trim()))) return [byID.get(input.trim())];
-    const parts = q.split(' ');
+    const parts = q.split(' ').map(p=>({p,num:/^\d+$/.test(p),key:numberKey(p)}));
     const query = compact(q);
-    return cards.filter(c => parts.every(p => {
-      if (/^\d+$/.test(p)) return c.digits === numberKey(p) || String(c.set.official) === String(+p) ||
+    return cards.filter(c => parts.every(({p,num,key}) => {
+      if (num) return c.digits === key || String(c.set.official) === String(+p) ||
         c.set.key.split(' ').includes(p) || c.key.includes(p);
-      return c.key.includes(p) || c.set.key.includes(p) || c.digits === numberKey(p);
+      return c.key.includes(p) || c.set.key.includes(p) || c.digits === key;
     })).sort((a,b) => Number(b.key === query)-Number(a.key === query) ||
-      Number(b.key.startsWith(parts[0]))-Number(a.key.startsWith(parts[0])) || Number(!!b.image)-Number(!!a.image));
+      Number(b.key.startsWith(parts[0].p))-Number(a.key.startsWith(parts[0].p)) || Number(!!b.image)-Number(!!a.image));
   }
 
   // Allow one OCR substitution/insertion/deletion in a reasonably long name.
@@ -188,6 +193,6 @@ globalThis.Stack = (() => {
       }
     });
   }
-  return {all,sets,series,byID,bySet,search,recognize,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted};
+  return {all,sets,series,byID,bySet,search,hasTitle,recognize,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted};
 })();
 
