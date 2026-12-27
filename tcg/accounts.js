@@ -36,7 +36,7 @@ globalThis.Account=(()=>{
     // An iPhone can leave a tab suspended longer than its access session.
     // Renew the token without replacing unsynced edits or their base revision.
     if(result.error==='expired'&&retry&&ready&&!closed&&DeviceLogin.enabled()&&
-       ['load','save','password'].includes(action)){
+       ['load','save','password','sales'].includes(action)){
       renewing??=DeviceLogin.restore(api).finally(()=>{renewing=null;});
       const {auth}=await renewing;
       if(auth.uid===uid&&ready&&!closed){
@@ -366,6 +366,6 @@ globalThis.Account=(()=>{
   });
   addEventListener('online',flush);
   document.addEventListener('visibilitychange',()=>{if(ready)flush();});
-  return {begin,changed,settingsBlock,
+  return {begin,changed,settingsBlock,sales:product=>api('sales',{product}),
     get owner(){return uid;},get active(){return ready&&!closed;},flush};
 })();

@@ -1,21 +1,27 @@
 'use strict';
 // All matching, pricing and collection arithmetic is shared by iOS and the browser.
 globalThis.Stack = (() => {
+  const cents = n => Number.isFinite(n) && n>=0 ? Math.round(n*100) : null;
   const clean = s => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[.’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   const compact = s => clean(s).replaceAll(' ', '');
   const numberKey = s => compact(s).replace(/^([a-z]*)0+(?=\d)/, '$1');
   const byID = new Map(), bySet = new Map(), numbers = new Map();
-  const series = catalog.series;
-  const sets = Object.entries(catalog.sets).map(([id, set],order) => {
+  const series = {...catalog.series,seasonal:'Seasonal'};
+  const sets = Object.entries({...globalThis.Seasonal,...catalog.sets}).map(([id, set],order) => {
     const group = { ...set, ...globalThis.setInfo?.[id], id, order, seriesName: series[set.series] };
     const path = 'https://assets.tcgdex.net/en/' + set.series + '/' + id + '/';
     group.logo = catalog.localLogos.includes(id) ? 'art/' + id + '.webp' : set.logo ? path + 'logo.webp' : '';
     group.key = clean(group.name + ' ' + group.seriesName + ' ' + id + ' ' + (group.code||''));
-    group.cards = set.cards.map(([num, name, art]) => {
-      const cid = id + '-' + num;
-      const image = catalog.spotlight[cid] ? 'art/' + cid + '.webp' : art === 0 ? '' : path + num;
-      const card = {id:cid, name, num, set:group, image, key:compact(name), digits:numberKey(num)};
+    group.cards = set.cards.map(([num,name,art,product,finish,market,low,mid]) => {
+      const cid = id + '-' + (product||num);
+      const image = product?'https://tcgplayer-cdn.tcgplayer.com/product/'+product+'_200w.jpg':catalog.spotlight[cid] ? 'art/' + cid + '.webp' : art === 0 ? '' : path + num;
+      const card = {id:cid, name, num, set:group, image, key:compact(name), digits:numberKey(num.split('/')[0])};
+      if(product){
+        card.seasonal={product,finish};
+        card.snapshot={variants:{[finish]:{title:finish==='normal'?'Normal':finish==='holofoil'?'Holofoil':'Unspecified',
+          market:cents(market),low:cents(low),mid:cents(mid),product,updated:set.date}}};
+      }
       byID.set(cid,card);
       if (!numbers.has(card.digits)) numbers.set(card.digits,[]);
       numbers.get(card.digits).push(card);
@@ -108,6 +114,7 @@ globalThis.Stack = (() => {
     const ranked = [];
     const nameScores = new Map();
     for (const c of all) {
+      if(c.seasonal)continue; // The tiny seasonal stamp must be selected explicitly.
       let score = nameScores.get(c.key);
       if (score===undefined) {
         const stem=c.key.replace(/(?:ex|gx|vmax|vstar|v)$/, '');
@@ -142,7 +149,6 @@ globalThis.Stack = (() => {
     '1st-edition':'1st edition','1st-edition-holofoil':'1st edition holofoil',
     unlimited:'Unlimited','unlimited-holofoil':'Unlimited holofoil',unknown:'Unspecified'};
   const label = k => names[k] || k.replaceAll('-',' ').replace(/^./,x=>x.toUpperCase());
-  const cents = n => Number.isFinite(n) && n>=0 ? Math.round(n*100) : null;
   function quote(data) {
     const feed=data.pricing?.tcgplayer;
     const variants = {};

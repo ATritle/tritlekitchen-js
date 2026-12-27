@@ -380,3 +380,89 @@ input::placeholder{color:#939fb9}
 .access-form .remember input{margin:0;padding:0;width:20px;height:20px;min-height:20px;accent-color:var(--action)}
 #viewfinder .camera-help{max-width:90%;margin:8px auto;font-size:14px;line-height:1.45;text-align:center;color:var(--ink)}
 .permit-note{border-radius:12px;background:var(--soft);padding:12px 14px}
+
+/* Set checklists and printing badges */
+.logo>b{font-size:14px;letter-spacing:.02em;text-align:center;color:#c3ceff;padding:4px;overflow-wrap:anywhere}
+.sethero,.subgroup{display:grid;grid-template-columns:minmax(66px,26%) minmax(0,1fr);gap:12px}
+.sethero .logo,.subgroup .logo{width:100%;max-width:104px;justify-self:center}
+.subgroup{grid-template-columns:minmax(60px,21%) minmax(0,1fr) 17px;background:var(--surface);border:1px solid var(--line);padding:13px;border-radius:16px;color:var(--ink);font-weight:700}
+.checklist{grid-column:1/-1;display:grid;gap:12px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;text-align:left;font-variant-numeric:tabular-nums}
+.check-track>span:first-child{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.check-track b{font-weight:600;flex:1;color:var(--ink)}
+.check-track small{min-width:66px;text-align:right;font-size:12px;font-weight:500;color:var(--muted)}
+.check-track strong{color:var(--success)}
+.check-track i{background:var(--success)}
+.master-track strong{color:#c2b5ff}
+.master-track i{background:linear-gradient(95deg,#838dff,#ce99ff)}
+.owned{top:4px;right:4px;bottom:auto;left:auto;min-width:22px;padding:3px 6px;font-weight:800;border:1px solid #ffffff42;box-shadow:0 1px 5px #0005;justify-content:center}
+.tile:has(.tileheart) .owned{right:auto;left:4px}
+.finishes{position:absolute;left:4px;bottom:4px;display:flex;gap:2px;flex-wrap:wrap}
+.foil{display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:850;border-radius:6px;background:#e4ebfe;color:#121a34;min-width:19px;padding:3px;gap:1px;line-height:14px;box-shadow:0 1px 5px #0007}
+.foil-H{background:linear-gradient(125deg,#95ffd4,#bcf6ff 45%,#acbbff)}
+.foil-R{background:linear-gradient(125deg,#b89aff,#fff0f8 43%,#ffb8e6)}
+.foil svg{width:11px;height:11px;stroke-width:2.7}
+.missing-card .art{filter:saturate(.36);opacity:.57}
+.missing-card .card:focus .art,.missing-card .card:hover .art{filter:none;opacity:1}
+.binder-grid .tile{display:flex;flex-direction:column;gap:8px}
+.tile-qty,.edit-copies{display:flex;align-items:center;border-radius:11px;background:var(--soft);color:var(--primary);font-size:12px;font-weight:700;width:100%;margin-top:auto;min-height:38px}
+.tile-qty{justify-content:space-between}
+.tile-qty button{min-width:30px;flex:1;min-height:38px}
+.tile-qty output{font-size:14px;text-align:center;font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere}
+.rows.binder-grid .tile{flex-direction:row;align-items:center}
+.rows.binder-grid .card{min-width:0;gap:10px}
+.rows.binder-grid .tile-qty,.rows.binder-grid .edit-copies{width:94px;margin:0;flex-shrink:0}
+.rows .finishes{left:1px;bottom:1px}
+.rows .foil{font-size:10px;min-width:13px;padding:1px;gap:0}
+.rows .foil svg{width:9px}
+@media(max-width:530px){.rows.binder-grid .subtotal{display:none}}
+/* Card navigation and sales history */
+.detail-head{touch-action:pan-y pinch-zoom;padding-bottom:34px}
+.detail-head .step-card{position:absolute;top:calc(50% - 22px);width:42px;height:44px}
+.step-card.prev{left:10px}
+.step-card.next{right:10px}
+.step-card:disabled{opacity:.28}
+.position{position:absolute;bottom:9px;color:#cbd3f3;font-size:12px;font-weight:600}
+.ownership,.copy-list,.source-row,.sale-stats,.markets,.market-tabs,.sale{display:flex;align-items:center;gap:8px}
+.ownership,.copy-list{margin:12px 0;flex-wrap:wrap}
+.ownership [data-do=owned-toggle],.copy-list button{font-size:13px;border-radius:11px;padding:9px;background:var(--soft);color:var(--primary);font-weight:650}
+.ownership .is-owned[data-do],.copy-list [aria-pressed=true]{background:#173534;color:var(--success);box-shadow:inset 0 0 0 1px #34645a}
+.ownership .link{font-size:13px;margin-left:auto}
+#qty{border:0;min-width:0;width:100%;text-align:center;background:none;color:inherit;font-weight:700;font-size:16px;padding:0;appearance:textfield;-moz-appearance:textfield}
+#qty::-webkit-inner-spin-button{appearance:none}
+.stepper button{flex-shrink:0}
+.markets a{min-height:38px;flex:1;text-align:center;font-size:13px;background:var(--soft);border-radius:10px;display:flex;align-items:center;justify-content:center;gap:4px;font-weight:650;color:var(--primary);padding:4px}
+#market{margin:20px 0 12px;padding-top:16px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+#market h3{margin:0;font-size:17px;letter-spacing:-.03em}
+#market .row,.source-row{flex-wrap:wrap;gap:6px}
+.market-tabs{background:var(--soft);padding:3px;gap:1px;border-radius:11px}
+.market-tabs button,.finish-filter{padding:0 8px;height:32px;border-radius:8px;font-size:12px;color:var(--muted);font-weight:650}
+.market-tabs [aria-pressed=true]{background:#3b4969;color:#fff}
+.source-row{margin:12px 0 7px;justify-content:space-between}
+.finish-filter{padding:0 3px;color:var(--primary)}
+#market small,.plot output{font-size:12px;color:var(--muted)}
+.sale-stats{margin:13px 0 4px;align-items:baseline}
+.sale-stats strong{font-size:25px;letter-spacing:-.04em}
+.sale-stats b{margin-left:auto;font-size:15px;color:var(--success)}
+.negative .sale-stats b,.negative .plot{color:#ff90a2}
+.plot{cursor:crosshair;touch-action:pan-y;color:var(--success)}
+.plot svg{display:block;width:100%;height:auto;overflow:visible}
+.plot text{fill:var(--muted);font-size:12px}
+.plot output{display:block;text-align:center;margin-top:9px}
+.sales-list{margin:12px 0 8px;font-size:13px}
+.sales-list summary{padding:10px 0;font-weight:650;color:var(--primary);cursor:pointer}
+.sale{justify-content:space-between;border-bottom:1px solid var(--line);padding:9px 0}
+.market-credit{display:block;margin-top:10px;text-align:right}
+.savebar{z-index:2}
+@media(max-width:370px){
+  .detail-body{padding:15px 14px 0}
+  .stepper button{width:29px}
+  .market-tabs button{padding:0 6px}
+  .check-track>span:first-child{gap:6px}
+  .checklist,.markets a{font-size:12px}
+  .finishes{left:2px}
+  .foil{min-width:16px;padding:2px}
+}
+.era-picker .chip{max-width:85%}
+.logo-seasonal b{font-size:22px;color:#ffd49b}
+.logo-seasonal{background:linear-gradient(145deg,#573f4e,#352641)}
+.logo-tk{background:linear-gradient(145deg,#234359,#203253)}

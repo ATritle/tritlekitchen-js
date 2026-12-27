@@ -97,6 +97,7 @@ function openSheet(html,options={}) {
   document.body.classList.add('modal');
 }
 function closeSheet() {
+  Market.stop();
   Scanner.stop();
   if (sheet.open) sheet.close();
   document.body.classList.remove('modal');
@@ -112,11 +113,13 @@ function heart(id,extra='') {
   return `<button data-do="heart" data-id="${esc(id)}" class="round heart ${extra} ${liked?'liked':''}" aria-pressed="${liked}" aria-label="${liked?'Remove from':'Add to'} wishlist">${icon('Heart',20,liked?'currentColor':'none')}</button>`;
 }
 function cardImage(c,large=false) {
-  const src=c.image.startsWith('https:')?c.image+(large?'/high.webp':'/low.webp'):c.image;
+  const src=c.seasonal?c.image:c.image.startsWith('https:')?c.image+(large?'/high.webp':'/low.webp'):c.image;
   return `<span class="art"><span>${icon('Layers3',25)}${esc(c.name)}</span>${src?`<img alt="${esc(c.name)}" ${large?'':'loading="lazy"'} src="${esc(src)}">`:''}</span>`;
 }
-function setLogo(s) {
-  return `<span class="logo logo-${s.series}">${icon('Layers3',25)}${s.logo?`<img loading="lazy" alt="" src="${esc(s.logo)}">`:''}</span>`;
+function setLogo(s){
+  const src=globalThis.SetLogos?.[s.id]||(s.logo.startsWith('art/')?s.logo:'');
+  const code=s.code||(s.series==='seasonal'?'’'+s.releaseDate.slice(2,4):'')||s.name.split(/\s+/).map(x=>x[0]).join('').slice(0,5).toUpperCase();
+  return `<span class="logo logo-${s.series}"><b>${esc(code)}</b>${src?`<img loading="lazy" alt="" src="${esc(src)}">`:''}</span>`;
 }
 const dateFormat=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 function setDate(s){return s.releaseDate?dateFormat.format(new Date(s.releaseDate+'T00:00:00Z')):'';}
@@ -130,23 +133,27 @@ function number(c) {
   const total=String(c.set.official).padStart(digits,'0');
   return '#' + decodeURIComponent(c.num)+(c.set.official && !c.set.name.includes('Promo')?'/'+total:'');
 }
-const priceFor=id=>state.prices[id]||seedPrices[id];
+const priceFor=id=>state.prices[id]||seedPrices[id]||byID.get(id)?.snapshot;
 const quoteFor=(id,key)=>priceFor(id)?.variants[key||preferred(priceFor(id))];
 const owned=id=>state.entries.reduce((n,e)=>n+(e.id===id?e.qty:0),0);
 function tile(c,e,showHeart=false) {
   const p=quoteFor(c.id,e?.variant);
-  const qty=e?.qty || owned(c.id);
+  const held=state.entries.filter(entry=>entry.id===c.id);
+  const qty=held.reduce((sum,t)=>sum+t.qty,0);
+  const quick=e&&held.length===1;
+  const control=quick?`<div class="tile-qty"><button data-do="copy-less" data-id="${esc(c.id)}" aria-label="Decrease ${esc(c.name)} quantity">${icon('Minus',16)}</button><output>${qty}</output><button data-do="copy-more" data-id="${esc(c.id)}" aria-label="Increase ${esc(c.name)} quantity">${icon('Plus',16)}</button></div>`:e?`<button class="edit-copies" data-do="card" data-id="${esc(c.id)}">${icon('Pencil',13)} Edit copies</button>`:'';
+  const front=held.length>1;
   const variant=e?(p?.title||e.title||Stack.label(e.variant)):'';
-  return `<article class="tile">
+  return `<article class="tile ${!qty&&route.page==='set'?'missing-card':''}">
     <button class="card" data-do="card" data-id="${esc(c.id)}" ${e?`data-edit="${esc(keyOf(e))}"`:''}>
-      <span class="cover">${cardImage(c)}${qty?badge('×'+qty,'owned'):''}</span>
+      <span class="cover">${cardImage(c)}${qty?badge(String(qty),'owned')+'<span class="finishes">'+Binder.badges(held)+'</span>':''}</span>
       <span class="cardinfo"><strong>${esc(c.name)}</strong>
       ${!e&&route.page!=='set'?'<small>'+esc(c.set.name)+'</small>':''}
       <small class="print-ref">${c.set.code?esc(c.set.code)+' ':''}${esc(number(c))}</small>
-      ${e?`<small>${esc(variant)}</small><small>${esc(e.condition)}</small>`:''}
-      ${p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(e?.variant)}">${money(p?.market)}</b>`:''}</span>
-      ${e&&e.qty>1?`<span class="subtotal">${money(p?.market==null?null:p.market*e.qty)}<small>${copyCount(e.qty)}</small></span>`:''}
-    </button>${showHeart?heart(c.id,'tileheart'):''}
+      ${e?front?`<small>${count(held.length,'entry','entries')} · ${copyCount(qty)}</small>`:`<small>${esc(variant)}</small><small>${esc(e.condition)}</small>`:''}
+      ${front&&e?`<b class="unit">${held.every(v=>quoteFor(v.id,v.variant)?.market!=null)?money(totals(held,state.prices).value)+' total':'—'}</b>`:p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(e?.variant)}">${money(p?.market)}</b>`:''}</span>
+      ${e&&!front&&e.qty>1?`<span class="subtotal">${money(p?.market==null?null:p.market*e.qty)}<small>${copyCount(e.qty)}</small></span>`:''}
+    </button>${control}${showHeart?heart(c.id,'tileheart'):''}
     </article>`;
 }
 function grid(cards,kind='',hearts=false) {
@@ -156,7 +163,7 @@ function setRow(s,unique) {
   const n=s.cards.filter(c=>unique.has(c.id)).length;
   return `<button class="set" data-do="set" data-id="${s.id}">
     ${setLogo(s)}<span class="set-info"><strong>${esc(s.name)}</strong>
-    <small>${esc(s.seriesName)}</small>${setMeta(s)}
+    <small>${esc(Binder.era(s))}</small>${setMeta(s)}
     <span class="progress"><i style="width:${100*n/s.cards.length}%"></i></span></span>
     <span class="progress-count">${n} / ${s.cards.length}</span>${icon('ChevronRight',17)}</button>`;
 }
@@ -201,10 +208,9 @@ function render() {
   let prefix='';
   if (route.page==='home') { $('#page').innerHTML=home(); return; }
   if (route.page==='set') {
-    const s=bySet.get(route.id), unique=new Set(state.entries.map(e=>e.id));
-    const n=s.cards.filter(c=>unique.has(c.id)).length;
-    prefix=`<div class="sethero">${setLogo(s)}<div><small>${esc(s.seriesName)}</small>${setMeta(s)}<h2>${n} of ${s.cards.length} cards</h2><span class="progress"><i style="width:${n/s.cards.length*100}%"></i></span>
-      ${bridge?'':'<button class="link scan-set" data-do="scan-set" data-id="'+esc(s.id)+'">'+icon('ScanLine',17)+' Scan this set</button>'}</div></div>`+
+    const s=bySet.get(route.id);
+    prefix=`<div class="sethero">${setLogo(s)}<div><small>${esc(Binder.era(s))}</small>${setMeta(s)}
+      ${bridge||s.series==='seasonal'?'':'<button class="link scan-set" data-do="scan-set" data-id="'+esc(s.id)+'">'+icon('ScanLine',17)+' Scan this set</button>'}</div>${Binder.checklist(s,state.entries)}</div>`+
       `<div class="segmented">${['All','Owned','Missing'].map(t=>`<button data-do="subset" data-id="${t}" class="${t===(route.subset||'All')?'on':''}">${t}</button>`).join('')}</div>`;
   }
   if (route.page==='collection') {
@@ -222,10 +228,16 @@ function renderContents(){
   const p=route.page, q=route.q||'', noResults=empty('No matches','Try another name or card number.','Search');
   let body='';
   if (p==='sets') {
-    const exact=sets.filter(s=>s.code&&s.code===q.trim().toUpperCase());
-    const results=exact.length?exact:sets.filter(s=>s.key.includes(Stack.clean(q)));
-    for (const id of [...new Set(results.map(s=>s.series))]) {
-      body+=section(esc(catalog.series[id]))+setList(results.filter(s=>s.series===id));
+    const pool=route.era?sets.filter(s=>Binder.era(s)===route.era):sets;
+    const exact=pool.filter(s=>s.code&&s.code===q.trim().toUpperCase());
+    const results=Binder.order(exact.length?exact:pool.filter(s=>s.key.includes(Stack.clean(q))||Stack.clean(Binder.era(s)).includes(Stack.clean(q))));
+    body=`<div class="row era-picker"><label class="chip">${icon('ListFilter',16)} ${esc(route.era||'All eras')}${icon('ChevronDown',15)}
+      <select id="era" aria-label="Filter sets by era"><option value="">All eras</option>${Binder.eras.map(name=>`<option ${route.era===name?'selected':''}>${esc(name)}</option>`).join('')}</select>
+    </label><small>${count(results.length,'set')}</small></div>`;
+    if(!results.length)body+=noResults;
+    for (const era of Binder.eras) {
+      const subset=results.filter(s=>Binder.era(s)===era);
+      if(subset.length)body+=section(esc(era))+setList(subset);
     }
   } else if (p==='collection') body=collection(q);
   else if (p==='wishlist'&&!state.wishlist.length) body=empty('Start a wishlist','Tap a heart on any card to keep it here.','Heart','find','Explore cards');
@@ -261,7 +273,7 @@ function layoutButton(){
 }
 function collection(q) {
   if (!state.entries.length) return empty('Your first card goes here','Scan a card or search the catalog to start your collection.','Layers3','scan','Scan a card')+'<button data-do="find" class="link center">Search manually</button>';
-  const groups=sets.filter(s=>state.entries.some(e=>byID.get(e.id).set.id===s.id));
+  const groups=Binder.order(sets.filter(s=>state.entries.some(e=>byID.get(e.id).set.id===s.id)));
   if (!groups.some(s=>s.id===filter)) filter='all';
   const entries=state.entries.filter(e=>filter==='all'||byID.get(e.id).set.id===filter);
   const found=new Set(search(q,entries.map(e=>byID.get(e.id))));
@@ -270,15 +282,19 @@ function collection(q) {
     <label class="chip">${icon('ListFilter',17)}${filter==='all'?'All sets':esc(bySet.get(filter).code||bySet.get(filter).name)}
     <select id="filter" aria-label="Filter by set"><option value="all">All sets</option>${groups.map(s=>`<option value="${s.id}" ${filter===s.id?'selected':''}>${esc([s.code,s.name,setDate(s)].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>${layoutButton()}</div>`;
   if (!items.length) return body+empty('No matches','Try a different search or set.','Search');
-  const list=entries=>`<div class="grid ${rows?'rows':''}">${entries.map(e=>tile(byID.get(e.id),e)).join('')}</div>`;
+  const list=entries=>{
+    const cards=new Map();
+    for(const row of entries)if(!cards.has(row.id))cards.set(row.id,row);
+    return `<div class="grid binder-grid ${rows?'rows':''}">${[...cards.values()].map(e=>tile(byID.get(e.id),e)).join('')}</div>`;
+  };
   if (!grouped) return body+(filter!=='all'?setMeta(bySet.get(filter)):'')+list(items);
-  const seriesIDs=[...new Set(items.map(e=>byID.get(e.id).set.series))];
-  for (const id of seriesIDs) {
-    body+=section(esc(catalog.series[id]));
-    const seriesItems=items.filter(e=>byID.get(e.id).set.series===id);
-    for (const set of new Set(seriesItems.map(e=>byID.get(e.id).set))) {
-      const group=seriesItems.filter(e=>byID.get(e.id).set===set);
-      body+=`<button class="subgroup" data-do="set" data-id="${set.id}"><span>${esc(set.name)}${setMeta(set)}</span><small>${count(totals(group,state.prices).qty,'card')}</small>${icon('ChevronRight',16)}</button>`+list(group);
+  for(const era of Binder.eras){
+    const g=groups.filter(s=>Binder.era(s)===era&&items.some(v=>byID.get(v.id).set===s));
+    if(!g.length)continue;
+    body+=section(esc(era));
+    for(const set of g){
+      const group=items.filter(e=>byID.get(e.id).set===set);
+      body+=`<button class="subgroup" data-do="set" data-id="${set.id}">${setLogo(set)}<span>${esc(set.name)}${setMeta(set)}</span>${icon('ChevronRight',16)}${Binder.checklist(set,state.entries)}</button>`+list(group);
     }
   }
   return body;
@@ -295,12 +311,23 @@ function resolvePrinting(id) {
   const rows=state.entries.filter(e=>e.id===id && e.variant==='auto');
   if(!rows.length)return;
   for(const e of rows) {
-    state.entries=upsert(state.entries,{...e,variant,title:q.variants[variant].title},keyOf(e));
+    const resolved={...e,variant,title:q.variants[variant].title};
+    state.entries=upsert(state.entries,resolved,keyOf(e));
+    if(overlay?.editing===keyOf(e)){
+      overlay.editing=keyOf(resolved);
+      if(overlay.variant==='auto'){overlay.variant=variant;overlay.title=resolved.title;}
+      const merged=state.entries.find(row=>keyOf(row)===overlay.editing);
+      if(merged&&merged.qty!==e.qty){
+        overlay.qty+=merged.qty-e.qty;
+        if($('#qty'))$('#qty').value=overlay.qty;
+      }
+    }
   }
   save();
   if(!sheet.open && !$('#query')?.matches(':focus'))renderKeepingScroll();
 }
 function fetchPrice(id) {
+  if(byID.get(id)?.snapshot)return Promise.resolve(byID.get(id).snapshot);
   if (pending.has(id)) return pending.get(id);
   const task=(async()=>{
     let data;
@@ -349,9 +376,11 @@ function renderKeepingScroll(){
   document.querySelectorAll('.strip').forEach((el,i)=>el.scrollLeft=strips[i]||0);
 }
 function detail(id,editing) {
-  const e=state.entries.find(item=>keyOf(item)===editing);
-  const ctx=overlay={id,editing,variant:e?.variant,condition:e?.condition||conditions[0],qty:e?.qty||1,
-    title:e?.title,added:e?.added};
+  const existing=state.entries.filter(item=>item.id===id);
+  const editContext=['set','collection','home','wishlist'].includes(route.page);
+  const e=editing==='add'?null:existing.find(item=>keyOf(item)===editing)||(editContext?existing[0]:null);
+  const ctx=overlay={id,editing:e?keyOf(e):undefined,variant:e?.variant,condition:e?.condition||conditions[0],qty:e?.qty||1,
+    title:e?.title,added:e?.added,dirty:false};
   showDetail();
   updateDetail(ctx);
 }
@@ -370,19 +399,28 @@ async function updateDetail(ctx) {
 }
 function showDetail() {
   const {id,editing,condition,qty}=overlay;
-  const c=byID.get(id);
+  const c=byID.get(id),list=c.set.cards,index=list.indexOf(c);
+  const existing=state.entries.filter(e=>e.id===id);
+  const nav=(step,next)=>`<button class="round step-card ${step<0?'prev':'next'}" data-do="step-card" data-id="${step}" aria-label="${step<0?'Previous':'Next'} card" ${next?'':'disabled'}>${icon(step<0?'ChevronLeft':'ChevronRight',21)}</button>`;
+  const copies=existing.map(e=>`<button data-do="copy" data-id="${esc(keyOf(e))}" aria-pressed="${editing===keyOf(e)}">${Binder.badges([e])}<span>${esc(e.title||Stack.label(e.variant))} · ${esc(e.condition)} ×${e.qty}</span></button>`).join('');
   openSheet(`<div class="detail-head"><div class="bar">${round('close','Close','X')}${heart(id)}</div>
-      <button class="enlarge" aria-label="Enlarge card" data-do="zoom">${cardImage(c,true)}</button></div>
+      ${nav(-1,list[index-1])}<button class="enlarge" aria-label="Enlarge card" data-do="zoom">${cardImage(c,true)}</button>${nav(1,list[index+1])}
+      <span class="position">${index+1} of ${list.length}</span></div>
     <div class="detail-body"><h2>${esc(c.name)}</h2>
       <button class="link setlink" data-do="set" data-id="${c.set.id}">${esc(c.set.name)} · ${number(c)} ${icon('ChevronRight',15)}</button>${setMeta(c.set)}
-      <div id="quote"></div>
+      <div class="ownership"><button data-do="owned-toggle" aria-label="${editing?'Mark this entry not owned':'Mark as owned'}" class="${editing?'is-owned':''}">${icon(editing?'CircleCheck':'Plus',17)}${editing?'Owned':'Mark owned'}</button>
+        <small>${owned(id)?copyCount(owned(id))+' owned':'Not owned'}</small>
+        ${existing.length&&editing?'<button class="link" data-do="copy" data-id="add">+ Printing</button>':''}</div>
+      ${existing.length>1||existing.length&&!editing?`<div class="copy-list">${copies}</div>`:''}
+      <div id="print-select"></div>
       <div class="fields">
         <label>Condition<select id="condition">${conditions.map(s=>`<option ${s===condition?'selected':''}>${s}</option>`).join('')}</select></label>
-        <div>Quantity<div class="stepper"><button data-do="minus" aria-label="Decrease quantity">${icon('Minus',17)}</button><output id="qty">${qty}</output><button data-do="plus" aria-label="Increase quantity">${icon('Plus',17)}</button></div></div>
+        <div>Quantity<div class="stepper"><button data-do="minus" aria-label="Decrease quantity">${icon('Minus',17)}</button><input type="number" id="qty" min="1" max="10000000" inputmode="numeric" aria-label="Quantity" value="${qty}"><button data-do="plus" aria-label="Increase quantity">${icon('Plus',17)}</button></div></div>
       </div>
-      ${owned(id)?`<p class="owned-note">${icon('Layers3',15)} ${copyCount(owned(id))} in collection</p>`:''}
-      ${editing?'<button class="danger" data-do="remove">Remove from collection</button>':''}
-      <p class="note">TCGplayer via TCGdex · USD market estimate for this printing. Condition is recorded separately.</p>
+      <div id="quote"></div>
+      <div id="market"></div>
+      ${editing?'<button class="danger" data-do="remove">Remove this entry</button>':''}
+      <p class="note">TCGplayer market and listing prices in USD via ${c.seasonal?'TCGCSV · catalog snapshot':'TCGdex'}. The market quote covers the selected printing across conditions.</p>
     </div>
     <div class="savebar">${primary('save',editing?'Save changes':'Add to collection',editing?'Check':'Plus')}</div>`,{kind:'detail'});
   paintPrice();
@@ -399,25 +437,69 @@ function paintPrice(){
   const target=$('#quote');
   if (!target||!overlay) return;
   const {id,loading,failed}=overlay, q=priceFor(id);
-  const key=overlay.variant||preferred(q);
+  const available=Binder.options(id);
+  const key=overlay.variant||(q?preferred(q):Object.keys(available)[0])||'unknown';
   const p=q?.variants[key];
-  const variants=printingOptions(q,key,overlay.title);
+  const variants={...available,...printingOptions(q,key,overlay.title)};
+  $('#print-select').innerHTML=`<label>Printing ${q?.rarity?'<small>'+esc(q.rarity)+'</small>':''}
+    <select id="variant">${Object.entries(variants).map(([k,v])=>`<option value="${esc(k)}" ${k===key?'selected':''}>${esc(v.title)}</option>`).join('')}</select></label>`;
   const date=p?.updated?new Date(p.updated).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):null;
-  const status=loading?'Checking prices…':failed?(date?'Saved price · '+date:'Price unavailable · Retry'):date?'Updated '+date:'No quote for this printing';
+  const status=loading?'Checking prices…':failed?(date?'Saved price · '+date:'Price unavailable · Retry'):date?'Updated '+date:p?.market!=null?'Price date unavailable':'No quote for this printing';
   const link=p?.product?'https://www.tcgplayer.com/product/'+p.product:'https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q='+encodeURIComponent(byID.get(id).name+' '+byID.get(id).num);
   target.innerHTML=`<div class="prices">
     <div><small>Market</small><strong>${money(p?.market)}</strong></div><div><small>Low</small><strong>${money(p?.low)}</strong></div><div><small>Mid</small><strong>${money(p?.mid)}</strong></div>
-    <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">TCGplayer ${icon('ArrowUpRight',15)}</a>
     </div><button class="date" data-do="retry-price">${icon('RefreshCw',13)} ${esc(status)}</button>
-    <label>Printing ${q?.rarity?'<small>'+esc(q.rarity)+'</small>':''}
-    <select id="variant">${Object.entries(variants).map(([k,v])=>`<option value="${esc(k)}" ${k===key?'selected':''}>${esc(v.title)}</option>`).join('')}</select></label>`;
+    <div class="markets"><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">TCGplayer ${icon('ArrowUpRight',14)}</a>
+      <a href="${esc(Market.ebay(byID.get(id),variants[key]?.title))}" target="_blank" rel="noopener noreferrer">eBay <span id="ebay-value">Sold listings</span> ${icon('ArrowUpRight',14)}</a></div>`;
+  Market.mount(overlay,p?.product,key,variants[key]?.title);
   const saveButton=sheet.querySelector('[data-do="save"]');
-  saveButton.disabled=readOnly||!!(loading&&!q&&!overlay.variant);
+  saveButton.disabled=readOnly||!validQty(overlay.qty)||!!(loading&&!q&&!overlay.variant&&!Object.keys(available).length);
+}
+function validQty(n){return Number.isSafeInteger(n)&&n>0&&n<=10000000;}
+function adjustCopy(id,delta){
+  const entries=state.entries.filter(e=>e.id===id);
+  if(entries.length!==1||readOnly)return;
+  const row=entries[0],n=row.qty+delta;
+  if(n===0){detail(id,keyOf(row));requestRemoval();return;}
+  if(!validQty(n))return;
+  row.qty=n;
+  save();renderKeepingScroll();
+}
+function requestRemoval(){
+  const e=state.entries.find(v=>keyOf(v)===overlay.editing);
+  if(!e)return;
+  Market.stop();
+  openSheet(titlebar('Mark not owned?')+`<div class="options"><p>Remove ${copyCount(e.qty)} of ${esc(byID.get(e.id).name)} · ${esc(e.title||Stack.label(e.variant))} · ${esc(e.condition)}? Other printings and conditions stay in your collection.</p>
+      <button class="danger" data-do="confirm">Remove from collection</button><button data-do="cancel-remove">Cancel</button></div>`);
+}
+function stepCard(step){
+  const c=byID.get(overlay?.id);
+  if(!c||!sheet.classList.contains('detail'))return;
+  const next=c.set.cards[c.set.cards.indexOf(c)+step];
+  if(next)leaveEntry(()=>detail(next.id));
+}
+function leaveEntry(next){
+  if(!overlay?.dirty||!sheet.classList.contains('detail'))return next();
+  const ctx=overlay;
+  ctx.variant=$('#variant').value;
+  ctx.title=$('#variant').selectedOptions[0].text;
+  Market.stop();
+  openSheet(titlebar('Unsaved changes')+`<div class="options">
+    <p>Keep the edits to ${esc(byID.get(ctx.id).name)}?</p>
+    <button class="link" data-keep ${validQty(ctx.qty)&&!readOnly?'':'disabled'}>Save and continue</button>
+    <button class="danger" data-discard>Discard changes</button>
+    <button data-stay>Keep editing</button></div>`,{kind:'edit-prompt'});
+  sheet.querySelector('[data-keep]').onclick=()=>{showDetail();if(saveEntry())next();};
+  sheet.querySelector('[data-discard]').onclick=next;
+  sheet.querySelector('[data-stay]').onclick=showDetail;
 }
 function saveEntry() {
   const {id,condition,qty,editing,added}=overlay;
   const variant=$('#variant').value, title=$('#variant').selectedOptions[0].text;
-  if (!state.prices[id]&&seedPrices[id]) state.prices[id]=seedPrices[id];
+  const key=keyOf({id,condition,variant});
+  const other=state.entries.find(e=>keyOf(e)===key&&key!==editing);
+  if(readOnly||!validQty(qty)||!validQty(qty+(other?.qty||0)))return false;
+  if (!state.prices[id]&&(seedPrices[id]||byID.get(id).snapshot))state.prices[id]=priceFor(id);
   state.entries=upsert(state.entries,{id,variant,title,condition,qty,added:added||Date.now()},editing);
   save();
   const example=route.page==='results'&&!editing&&route.example;
@@ -432,6 +514,7 @@ function saveEntry() {
   renderKeepingScroll();
   notify(editing?'Collection updated':byID.get(id).name+' added to collection'+status);
   if (bridge) bridge.postMessage({action:'success'}).catch(()=>{});
+  return true;
 }
 function showSort() {
   openSheet(titlebar('Sort collection')+`<div class="options">${Object.entries(sortOptions).map(([id,label])=>`<button data-do="order" data-id="${id}">${label}${check(sort===id)}</button>`).join('')}
@@ -465,7 +548,7 @@ function settings() {
     ${bridge?'':'<p class="permit-note">To keep camera access on iPhone, open this site in Safari. Tap the Page Menu, then Website Settings → Camera → Allow.</p>'}
     <p>Leave Batch and Auto scan on to scan a stack. Swap cards when the count goes up. For identical copies, clear the holder briefly between cards. Draft scans and their cropped images save on this device until added or discarded. Tap Scan to resume, then Review to check matches. Use Handheld for a wider view.</p>
     <h3>Pricing &amp; privacy</h3>
-    <p>Recognition runs on this device. Photos stay here. Card IDs are used to request prices and artwork from TCGdex. Your collection and recognized batch progress sync to your account.</p>
+    <p>Recognition runs on this device. Photos stay here. Card IDs are used to request pricing and artwork from TCGdex and TCGplayer. For recent sales, the server sends the TCGplayer product number to PokeInvest. Your collection and recognized batch progress sync to your account.</p>
     <p>TCGplayer market prices in USD are estimates for ungraded cards. Missing prices are excluded from totals. Open a card to check the price date.</p>
     <p>English catalog · ${all.length.toLocaleString('en-US')} cards · ${sets.length} sets · ${catalog.date}. Data and images via <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a>. A&amp;A Card Vault is an independent app unaffiliated with Pokémon or TCGplayer.</p>
     </div>`);
@@ -491,7 +574,7 @@ function scanStatus(status) {
   const found=status==='steady'||status==='swap';
   view.classList.toggle('detected',found);
   const label=status==='busy'?(Batch.saved()?'Processing scans… leave the next card in place':'Review batch to retry autosave'):
-    status==='swap'?'Captured · Swap cards now':found?(state.autoScan===false?'Card detected':'Hold still… scanning automatically'):
+    status==='swap'?'Captured · Swap cards now':found?(state.autoScan===false?'Card detected':'Hold still while the card is identified'):
     (state.scanMode==='handheld'?'Fit the whole card inside the guide':'Place one card in the holder');
   if($('#scan-status').textContent!==label) $('#scan-status').textContent=label;
 }
@@ -597,7 +680,7 @@ document.addEventListener('click',event=>{
   if (action.startsWith('tab-')) return tabTo(action.slice(4));
   switch(action) {
     case 'back':back();break;
-    case 'close':Batch.dismiss();break;
+    case 'close':dismissDetail();break;
     case 'settings':settings();break;
     case 'sound':ScanSound.toggle();settings();break;
     case 'learn-settings':showLearning();break;
@@ -622,24 +705,26 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'spotlight':navigate({page:'spotlight'});refresh(spotlight,false);break;
-    case 'set':navigate({page:'set',id});break;
+    case 'set':leaveEntry(()=>navigate({page:'set',id}));break;
     case 'subset':route.subset=id;route.limit=48;render();break;
     case 'layout':rows=!rows;renderContents();break;
     case 'more':route.limit=(route.limit||48)+96;renderContents();break;
     case 'card':detail(id,edit);break;
+    case 'step-card':stepCard(+id);break;
+    case 'copy':{const cardId=overlay.id;leaveEntry(()=>detail(cardId,id));break;}
+    case 'copy-more':case 'copy-less':adjustCopy(id,action==='copy-more'?1:-1);break;
+    case 'owned-toggle':if(overlay.editing)requestRemoval();else if(!sheet.querySelector('[data-do=save]').disabled)saveEntry();break;
     case 'zoom':sheet.classList.toggle('expanded');break;
     case 'retry-price':if(!overlay.loading){overlay.retry=true;updateDetail(overlay);}break;
     case 'hide':state.hidden=!state.hidden;save();renderKeepingScroll();if(sheet.open)settings();break;
     case 'sort':showSort();break;
     case 'group':grouped=!grouped;showSort();renderContents();break;
     case 'order':sort=id;closeSheet();renderContents();break;
-    case 'plus':case 'minus':overlay.qty=Math.max(1,overlay.qty+(action==='plus'?1:-1));$('#qty').value=overlay.qty;break;
+    case 'plus':case 'minus':overlay.qty=Math.max(1,Math.min(10000000,(overlay.qty||0)+(action==='plus'?1:-1)));$('#qty').value=overlay.qty;overlay.dirty=true;sheet.querySelector('[data-do=save]').disabled=readOnly;break;
     case 'save':saveEntry();break;
-    case 'remove':
-      openSheet(titlebar('Remove card?')+`<div class="options"><p>Remove ${copyCount(state.entries.find(e=>keyOf(e)===overlay.editing).qty)} of ${esc(byID.get(overlay.id).name)} in this printing and condition?</p>
-      <button class="danger" data-do="confirm">Remove</button><button data-do="cancel-remove">Cancel</button></div>`);break;
+    case 'remove':requestRemoval();break;
     case 'cancel-remove':showDetail();break;
-    case 'confirm':state.entries=state.entries.filter(e=>keyOf(e)!==overlay.editing);save();closeSheet();render();notify('Removed from collection');break;
+    case 'confirm':if(readOnly)return;state.entries=state.entries.filter(e=>keyOf(e)!==overlay.editing);save();closeSheet();render();notify('Removed from collection');break;
     case 'refresh':closeSheet();refresh([...new Set([...state.entries.map(e=>e.id),...state.wishlist])]);break;
     case 'heart':{
       const had=state.wishlist.includes(id);
@@ -653,6 +738,10 @@ document.addEventListener('click',event=>{
   }
 });
 document.addEventListener('input',event=>{
+  if(event.target.id==='qty'&&overlay){
+    overlay.qty=event.target.valueAsNumber;overlay.dirty=true;
+    sheet.querySelector('[data-do=save]').disabled=readOnly||!validQty(overlay.qty);
+  }
   if(event.target.id==='query') {
     route.q=event.target.value; route.limit=48;renderContents();
   }
@@ -660,20 +749,45 @@ document.addEventListener('input',event=>{
 document.addEventListener('change',event=>{
   const el=event.target;
   switch(el.id) {
+    case 'era':route.era=el.value;renderContents();break;
     case 'filter':filter=el.value;renderContents();break;
-    case 'variant':overlay.variant=el.value;overlay.title=el.selectedOptions[0].text;paintPrice();break;
-    case 'condition':overlay.condition=el.value;break;
+    case 'variant':overlay.dirty=true;overlay.variant=el.value;overlay.title=el.selectedOptions[0].text;paintPrice();break;
+    case 'condition':overlay.dirty=true;overlay.condition=el.value;break;
     case 'upload':if(el.files[0]) {Scanner.stop();readCard('photo',el.files[0]);el.value='';}break;
   }
 });
 document.addEventListener('error',event=>{
   if(event.target.tagName==='IMG') event.target.remove();
 },true);
-sheet.addEventListener('cancel',e=>{e.preventDefault();Batch.dismiss();});
+function dismissDetail(){
+  if(sheet.classList.contains('edit-prompt'))return showDetail();
+  if(sheet.classList.contains('detail'))return leaveEntry(closeSheet);
+  Batch.dismiss();
+}
+let swipe;
+sheet.addEventListener('touchstart',e=>{
+  swipe=null;
+  if(!sheet.classList.contains('detail')||e.touches.length!==1||e.target.closest('.plot,select,input,.copy-list'))return;
+  const t=e.touches[0];swipe={x:t.clientX,y:t.clientY,card:overlay};
+},{passive:true});
+sheet.addEventListener('touchcancel',()=>swipe=null);
+sheet.addEventListener('touchend',e=>{
+  const start=swipe;swipe=null;
+  if(!start||start.card!==overlay||e.touches.length||!e.changedTouches.length)return;
+  const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;
+  if(Math.abs(dx)<49||Math.abs(dx)<Math.abs(dy)*1.45)return;
+  if(e.cancelable)e.preventDefault();
+  stepCard(dx<0?1:-1);
+},{passive:false});
+sheet.addEventListener('keydown',e=>{
+  if(e.target.closest('input,select,.plot')||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+  stepCard(e.key==='ArrowLeft'?-1:1);
+});
+sheet.addEventListener('cancel',e=>{e.preventDefault();dismissDetail();});
 sheet.addEventListener('click',e=>{
   if(e.target===sheet) {
     const r=sheet.getBoundingClientRect();
-    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)Batch.dismiss();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismissDetail();
   }
 });
 Account.begin(start);

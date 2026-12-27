@@ -150,7 +150,7 @@ globalThis.Framing=(()=>{
   // The tray has known geometry. Inspect only its interior, even if the border
   // blends into a sleeve. Look for print at multiple heights and use local
   // contrast so a shadow, an empty holder or a partial insertion isn't enough.
-  function inspectHolder(rgba) {
+  function inspectHolder(rgba,lookForEnergy=false) {
     const sample=new Uint8Array(20*28);
     const gray=i=>(rgba[i]*3+rgba[i+1]*6+rgba[i+2])*.1;
     let sum=0,sq=0,detail=0,top=0,bottom=0,left=0,right=0;
@@ -170,6 +170,10 @@ globalThis.Framing=(()=>{
       if(y>=21)bottom+=edges;
       if(x<7)left+=edges;
       if(x>=13)right+=edges;
+    }
+    if(lookForEnergy&&detail>=25){
+      const energy=Energy.inspect(rgba,W,H);
+      if(energy)return {box:presets.holder,sample,energy};
     }
     if(detail<50)return null;
     const n=sample.length*9;
@@ -212,7 +216,8 @@ globalThis.Framing=(()=>{
         // The edge of the holder and the rules box can look like horizontal
         // card borders. Prefer a pair whose endpoints meet both side edges.
         const support=sides?sideSupport(sides,a.k,b.k):0;
-        const score=a.strength+b.strength-205*Math.abs(scale-1)-18*Math.abs(shift)+support;
+        const excess=sides?Math.abs(scale-sides.scale):0;
+        const score=a.strength+b.strength-205*Math.abs(scale-1)-18*Math.abs(shift)+support-300*excess;
         if(score>best&&score>24){
           best=score;
           pair={scale,shift,lo:a.k,hi:b.k};
@@ -242,7 +247,10 @@ globalThis.Framing=(()=>{
     const agree=x&&y&&Math.abs(x.scale-y.scale)<.055;
     const scale=agree&&Math.abs((x.scale+y.scale)*.5-1)>.066?(x.scale+y.scale)*.5:1;
     const dx=x&&Math.abs(x.shift)>.025?x.shift:0;
-    const dy=y&&Math.abs(y.shift)>.025?y.shift:0;
+    // A card underneath may expose a second title above the top edge.
+    // Anchor an over-tall pair to the bottom edge of the front card.
+    const shift=y&&x&&y.scale-x.scale>.028?y.shift+(y.scale-x.scale)/2:y?.shift;
+    const dy=Math.abs(shift)>.025?shift:0;
     return {x:holder.x+dx*holder.width,y:holder.y+dy*holder.height,
       width:holder.width*scale,height:holder.height*scale,tracked:!!agree,dx,dy};
   }
@@ -305,19 +313,26 @@ globalThis.Framing=(()=>{
       let best=0,start=pad,end=size-pad;
       for(const l of near)for(const r of far){
         const deviation=Math.abs(r.k-l.k-extent)/size;
-        if(deviation>.044)continue;
+        if(deviation>.022)continue;
         const score=l.score+r.score-deviation*900;
         if(score>best){best=score;start=l.k;end=r.k;}
       }
       if(!best){
         const l=near.sort((a,b)=>b.score-a.score)[0],r=far.sort((a,b)=>b.score-a.score)[0];
         const shift=(l?.score||0)>(r?.score||0)?l.k-pad:r?r.k-size+pad:0;
-        start+=clamp(shift,-pad,pad);end=start+extent;
+        // A lone line may be a printed border inset from the card edge.
+        start+=clamp(shift,-.008*size,.008*size);end=start+extent;
       }
-      return [Math.round(start),Math.round(end-start)];
+      const span=end-start;
+      const center=clamp((end+start)/2,.485*size,.515*size);
+      return [Math.round(center-span/2),Math.round(span)];
     }
     const [x,width]=axis(w,1,w,h),[y,height]=axis(h,w,1,w);
-    return [x,y,width,height];
+    // Use one 63:88 rectangle. Never grow the crop vertically to include a
+    // strip of the next card, even if its border has stronger contrast.
+    const span=Math.min(width,height*W/H,w*expected);
+    const tall=span*H/W;
+    return [clamp(x+(width-span)/2,0,w-span),clamp(y+height-tall,0,h-tall),span,tall];
   }
   class SteadyCard {
     constructor(fixed=false){this.fixed=fixed;this.reset();}
@@ -378,7 +393,7 @@ globalThis.Framing=(()=>{
       this.missing=0;
       this.hold.reset();
     }
-    update(frame,time) {
+    update(frame,time,defer=false) {
       if(!frame) {
         this.hold.reset();
         if(++this.missing>=3) this.previous=null;
@@ -395,7 +410,8 @@ globalThis.Framing=(()=>{
         }
       }
       if(!this.hold.update(frame,time)) return false;
-      this.captured(frame);
+      if(defer)this.hold.fired=false;
+      else this.captured(frame);
       return true;
     }
     get waitingForSwap(){return !!this.previous && !this.hold.first;}

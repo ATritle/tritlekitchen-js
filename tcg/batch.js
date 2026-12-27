@@ -71,6 +71,7 @@ globalThis.Batch=(()=>{
       if(!current(item))return;
       const image=document.createElement('canvas');
       image.wideTray=item.wideTray;
+      image.tight=item.tight;
       image.setHint=item.setHint;
       image.width=img.width;image.height=img.height;
       image.getContext('2d').drawImage(img,0,0);
@@ -104,7 +105,7 @@ globalThis.Batch=(()=>{
   }
   function preview(image) {
     const small=document.createElement('canvas');
-    small.width=Math.min(380,image.width);small.height=Math.round(image.height*small.width/image.width);
+    small.width=Math.min(image.tight?378:380,image.width);small.height=Math.round(image.height*small.width/image.width);
     small.getContext('2d').drawImage(image,0,0,small.width,small.height);
     const data=small.toDataURL('image/jpeg',.92);
     small.width=small.height=0;
@@ -148,9 +149,9 @@ globalThis.Batch=(()=>{
       update(item);
     });
   }
-  function create(thumb,token,wideTray=false,setHint=null) {
+  function create(thumb,token,wideTray=false,setHint=null,tight=false) {
     if(!batchID)batchID=crypto.randomUUID();
-    const item={key:++serial,thumb,token,wideTray,setHint,pending:true,condition:conditions[0],qty:1};
+    const item={key:++serial,thumb,token,wideTray,setHint,tight,pending:true,condition:conditions[0],qty:1};
     items.push(item);
     storePhoto(item);
     checkpoint();
@@ -169,7 +170,7 @@ globalThis.Batch=(()=>{
   }
   async function capture(image) {
     if(!image || !hasRoom())return;
-    const item=create(preview(image),undefined,!!image.wideTray,image.setHint);
+    const item=create(preview(image),undefined,!!image.wideTray,image.setHint,!!image.tight);
     return identify(item,image);
   }
   async function identify(item,image,sound=true) {
@@ -259,7 +260,7 @@ globalThis.Batch=(()=>{
   function change(item) {
     reviewY=sheet.scrollTop;
     editing=item;
-    lesson=HolderLearning.active&&item.thumb&&item.wideTray?Scanner.fromThumbnail(item.thumb):null;
+    lesson=HolderLearning.active&&item.thumb&&item.wideTray?Scanner.fromThumbnail(item.thumb,item.tight):null;
     openSheet(`<div class="bar">${round('batch-back','Back to batch','ChevronLeft')}<h2>Choose match</h2></div>
       <div class="batch-body">${item.thumb?`<img class="compare-shot" src="${item.thumb}" alt="Your scan">`:''}
       ${lesson?'<p class="note">Choosing a different match teaches the scanner on this device.</p>':''}

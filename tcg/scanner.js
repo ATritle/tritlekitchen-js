@@ -2,7 +2,7 @@
 // Browser companion only. The iPhone target uses Vision directly and never loads Tesseract.
 globalThis.Scanner = (() => {
   let stream, video, generation=0, ready, timer, active;
-  const recognized=new WeakMap();
+  const recognized=new WeakMap(),verified=new WeakMap();
   function stop() {
     generation++;
     clearInterval(timer);
@@ -91,7 +91,11 @@ globalThis.Scanner = (() => {
       job.then(hits=>{
         if(token!==generation||anchor!==hold.first||!element.isConnected||document.hidden||
           element.paused||!active.auto||performance.now()-at>180||(active.batch&&!canCapture()))return;
-        const id=Visual.certain(hits)?hits[0].card.id:null;
+        const top=hits[0];
+        // Two independent confident matches can tolerate one missing border.
+        const proof=top?.learned||observed.box.tracked||(top?.combined??top?.score)>=.81;
+        const id=proof&&Visual.certain(hits)&&(!Energy.type(top.card)||top.learned)&&
+          (!observed.energy||Energy.type(top.card)===observed.energy.type)?top.card.id:null;
         const arriving=drop.vote(observed.box,id,at);
         const stable=vote.vote(hold,anchor,id,at,frames);
         if(!stable&&!arriving)return;
@@ -101,6 +105,36 @@ globalThis.Scanner = (() => {
       }).finally(()=>{
         if(!recognized.has(frame))frame.width=frame.height=0;
       });
+    }
+    // A stable picture is only permission to try identification. It must
+    // never, by itself, add a photo to the batch or play the success sound.
+    let verifying=false,lastProbe=null;
+    async function verify(){
+      const anchor=tracker.hold.first;
+      if(!anchor||lastProbe===anchor||verifying)return;
+      const valid=()=>token===generation&&active.auto&&anchor===tracker.hold.first&&
+        element.isConnected&&!document.hidden&&!element.paused&&(!active.batch||canCapture());
+      // When two stacked cards expose competing top edges, use the
+      // calibrated landing position for the settled card. The live matcher
+      // still follows clean moving cards on their way into the holder.
+      const box=active.current?.box;
+      const frame=grab(active.mode==='holder'&&Math.abs(box?.dy||0)>.026);
+      if(!frame)return;
+      lastProbe=anchor;
+      verifying=true;
+      try{
+        const match=await rankCard(frame,valid,true);
+        if(!valid()||!match.matches.length)return;
+        const bounded=active.mode!=='holder'||active.current?.box?.tracked;
+        if(!match.learned&&!match.printed&&!match.clear&&!(bounded&&(match.checked||match.plausible||match.energy)))return;
+        verified.set(frame,match);
+        status('swap');
+        onCapture(commit(frame));
+      }catch{ /* A manual capture remains available if recognition fails. */ }
+      finally{
+        if(!verified.has(frame))frame.width=frame.height=0;
+        verifying=false;
+      }
     }
     function check(){
       if(token!==generation || !element.isConnected) return;
@@ -119,7 +153,7 @@ globalThis.Scanner = (() => {
                        :Framing.viewport(element.videoWidth,element.videoHeight);
       ctx.drawImage(element,...area,0,0,w,h);
       const pixels=ctx.getImageData(0,0,w,h).data;
-      const result=holder?Framing.inspectHolder(pixels):Framing.detect(pixels,'handheld');
+      const result=holder?Framing.inspectHolder(pixels,!!tracked.tracked):Framing.detect(pixels,'handheld');
       if(!result||result.uncertain)drop.reset();
       if(holder&&result?.box)result.box=tracked;
       if(result?.uncertain) {
@@ -152,13 +186,23 @@ globalThis.Scanner = (() => {
         status('steady');
         return;
       }
-      if(active.auto && tracker.update(result,at)) {
-        status('swap');
-        onCapture(capture());
-        return;
+      if(active.auto && tracker.update(result,at,true)) {
+        if(holder&&tracked.tracked&&result.energy&&tracker.hold.first.energy?.type===result.energy.type){
+          const frame=grab();
+          const symbol=frame&&Energy.detect(frame);
+          if(symbol?.type===result.energy.type){
+            frame.energy=symbol;
+            status('swap');
+            onCapture(commit(frame));
+            return;
+          }
+          if(frame)frame.width=frame.height=0;
+        }
+        verify();
       }
-      status(active.auto && tracker.waitingForSwap?'swap':result?'steady':'waiting');
-      if(holder&&active.auto&&result)matchLive(at);
+      const candidate=result&&(!active.auto||(!holder||tracked.tracked)&&lastProbe!==tracker.hold.first);
+      status(active.auto && tracker.waitingForSwap?'swap':candidate?'steady':'waiting');
+      if(holder&&active.auto&&result&&lastProbe!==tracker.hold.first)matchLive(at);
     }
     timer=setInterval(check,60);
     check();
@@ -180,12 +224,13 @@ globalThis.Scanner = (() => {
     }
     return canvas;
   }
-  function grab() {
+  function grab(atRest=false) {
     if(!video?.videoWidth || !active) return null;
     const canvas=document.createElement('canvas');
     const w=video.videoWidth, h=video.videoHeight;
     const {tray,holder}=Framing.presets;
-    const box=active.current?.box||holder;
+    const current=active.current?.box||holder;
+    const box=atRest?{...current,y:holder.y}:current;
     const scale=box.width/holder.width;
     const rect=active.mode==='holder'?{x:box.x,y:box.y,width:tray.width*scale,height:tray.height*scale}:active.box;
     canvas.wideTray=active.mode==='holder';
@@ -193,7 +238,10 @@ globalThis.Scanner = (() => {
     canvas.width=Math.round(source[2]);
     canvas.height=Math.round(source[3]);
     canvas.getContext('2d').drawImage(video,...source,0,0,canvas.width,canvas.height);
-    return canvas;
+    if(!canvas.wideTray)return canvas;
+    const card=aligned(canvas);
+    canvas.width=canvas.height=0;
+    return card;
   }
   function capture(){return commit(grab());}
   function commit(canvas){
@@ -230,6 +278,13 @@ globalThis.Scanner = (() => {
         finally {piece.width=piece.height=0;}
       }
       const hasNumber=()=>/\d{1,3}\s*\/\s*\d{2,3}/.test(lines.join(' '));
+      if(input.energy){
+        // The symbol already identifies the type. Read just the printed
+        // collector code, so sparse Energy cards don't queue a dozen OCR jobs.
+        await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/ '});
+        await region(.026,.925,.33,.055,0,1800);
+        return lines[0];
+      }
       if(!(input instanceof Blob)) {
         // Read only the title and number bands on camera crops. Detailed
         // artwork and the attacks are expensive and tend to add noise.
@@ -338,11 +393,16 @@ globalThis.Scanner = (() => {
     return promote(.75);
   }
   function aligned(image){
-    if(!image.wideTray)return image;
+    if(!image.wideTray||image.tight)return image;
     const ctx=image.getContext('2d',{willReadFrequently:true});
     const w=image.width,h=image.height;
     const [x,y,width,height]=Framing.alignTray(ctx.getImageData(0,0,w,h).data,w,h);
-    return crop(image,x/w,y/h,width/w,height/h,0,w);
+    const card=document.createElement('canvas');
+    const k=Math.max(1,Math.round(width/63));
+    card.width=k*63;card.height=k*88;
+    card.wideTray=true;card.tight=true;
+    card.getContext('2d',{willReadFrequently:true}).drawImage(image,x,y,width,height,0,0,card.width,card.height);
+    return card;
   }
   function lesson(input){
     if(!input?.wideTray||!HolderLearning.active)return null;
@@ -353,7 +413,7 @@ globalThis.Scanner = (() => {
     }catch{return null;}
     finally{if(img&&img!==input)img.width=img.height=0;}
   }
-  async function fromThumbnail(src){
+  async function fromThumbnail(src,tight=false){
     const image=new Image();
     const canvas=document.createElement('canvas');
     try{
@@ -362,12 +422,14 @@ globalThis.Scanner = (() => {
       canvas.width=image.naturalWidth;
       canvas.height=image.naturalHeight;
       canvas.wideTray=true;
+      canvas.tight=tight;
       canvas.getContext('2d').drawImage(image,0,0);
       return lesson(canvas);
     }catch{return null;}
     finally{canvas.width=canvas.height=0;}
   }
-  async function rankCard(input,valid){
+  async function rankCard(input,valid,probe=false){
+    if(verified.has(input)&&valid())return verified.get(input);
     const live=recognized.get(input);
     if(live&&valid())return {matches:Visual.choices(live),checked:true,learned:!!live[0].learned};
     const photo=input instanceof Blob;
@@ -380,16 +442,26 @@ globalThis.Scanner = (() => {
       if(normalShape&&!Visual.ready)await Promise.race([Visual.warm(),wait(180)]);
       const tray=input.wideTray?input:null;
       let hits=normalShape?Visual.rank(img,tray):[];
-      if(tray&&!Visual.certain(hits))hits=await Visual.refine(tray,hits,valid);
+      if(tray&&!input.tight&&!Visual.certain(hits))hits=await Visual.refine(tray,hits,valid);
       if(!valid())return empty;
-      if(Visual.certain(hits))return {matches:Visual.choices(hits),checked:true,learned:!!hits[0].learned};
+      const symbol=normalShape&&!hits[0]?.learned&&(input.energy||Energy.detect(img));
+      if(symbol){
+        if(probe)return {...Energy.choices(symbol,hits,input.setHint),symbol,hits};
+        img.energy=symbol;
+        const text=await read(img,valid,[]).catch(()=>'');
+        return Energy.choices(symbol,hits,input.setHint,text);
+      }
+      if(Visual.certain(hits)&&(!Energy.type(hits[0].card)||hits[0].learned))
+        return {matches:Visual.choices(hits),checked:true,learned:!!hits[0].learned,clear:(hits[0].combined??hits[0].score)>=.81};
+      // Avoid repeatedly running text recognition on texture or desk clutter.
+      if(probe&&tray&&!hits.length&&!active?.current?.box?.tracked)return empty;
       const text=await read(photo?input:img,valid,hits).catch(()=>'');
       if(!valid())return empty;
       if(!hits.length&&normalShape&&Visual.ready)hits=Visual.rank(img,tray);
       let matches=Stack.recognize(text).slice(0,120);
       const first=matches[0],winner=hits[0];
       const pair=first&&Stack.exactPrint(text,first);
-      if(pair)return {matches,checked:true};
+      if(pair)return {matches,checked:true,printed:true};
       const titled=Visual.titleMatch(hits,text);
       if(titled&&!/\d\s*\/\s*\d/.test(text)){
         matches=[...new Set([titled.card,...matches,...Visual.choices(hits)])].slice(0,120);
@@ -414,9 +486,10 @@ globalThis.Scanner = (() => {
         if(head||alternatives.length){
           matches=[...new Set([head,...alternatives,...matches].filter(Boolean))].slice(0,120);
           if(strong||corrected||usable||!first)
-            return {matches,checked:!!strong&&matches[0]===winner.card,text};
+            return {matches,checked:!!strong&&matches[0]===winner.card,plausible:score>=.75&&winner.score>=.61,text};
         }
       }
+      if(probe)return {matches,checked:false,text};
       const checked=!!matches.length&&matches.slice(0,12).some(c=>c.image&&!Visual.has(c.id))
         &&await comparePrintings(img,matches,text);
       return {matches,checked,text};
@@ -426,7 +499,9 @@ globalThis.Scanner = (() => {
     }
   }
   async function identify(input,valid=()=>true){
-    const {matches,checked,text='',learned=false}=await rankCard(input,valid);
+    const result=await rankCard(input,valid);
+    if(result.symbol)return Energy.choices(result.symbol,result.hits,input.setHint);
+    const {matches,checked,text='',learned=false}=result;
     if(!checked&&input.setHint)Stack.prioritizeSet(matches,input.setHint,text);
     return {matches,checked,learned};
   }
