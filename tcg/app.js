@@ -741,7 +741,8 @@ function settings() {
     ${bridge?'':`<button data-do="learn-settings">Holder corrections <span>${HolderLearning.active?count(HolderLearning.count,'example'):'Off'} ${icon('ChevronRight',16)}</span></button>`}
     ${bridge?'':`<button data-do="foil-toggle" role="switch" aria-checked="${CardFinish.enabled}">Detect finishes in holder · Beta <span class="switch ${CardFinish.enabled?'active':''}"></span></button>
     <p>Batch scans check the set code and reflections for Normal, Holofoil and Reverse holofoil. Check uncertain finishes in Review. Your selection always wins.</p>`}
-    <button data-do="sound" role="switch" aria-checked="${ScanSound.enabled}">Scan confirmation click <span class="switch ${ScanSound.enabled?'active':''}"></span></button>
+    <button data-do="sound" role="switch" aria-checked="${ScanSound.enabled}">Scan sounds <span class="switch ${ScanSound.enabled?'active':''}"></span></button>
+    ${bridge?'':'<p>A click means the card matched. Two descending beeps mean the scan needs review.</p>'}
     ${bridge?'':'<p class="permit-note">To keep camera access on iPhone, open this site in Safari. Tap the Page Menu, then Website Settings → Camera → Allow.</p>'}
     <p>Leave Batch and Auto scan on to scan a stack. Swap cards when the count goes up. For identical copies, clear the holder briefly between cards. Draft scans and their cropped images save on this device until added or discarded. Tap Scan to resume, then Review to check matches. Use Handheld for a wider view.</p>
     <h3>Pricing &amp; privacy</h3>
@@ -765,8 +766,7 @@ async function exportCSV(){
     a.download='A&A Card Vault.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   }
 }
-// Keep confirmation local to the view that initiated the scan. This is
-// visual feedback only, independent of the sound switch or the next scan.
+// Keep the sound and flash together in the view that initiated the scan.
 function flashScan(target,confirmed){
   if(!target?.isConnected||document.hidden)return;
   clearTimeout(target.flashTimer);
@@ -779,6 +779,7 @@ function flashScan(target,confirmed){
   }
   target.classList.add(effect);
   target.flashTimer=setTimeout(()=>target.classList.remove(effect),confirmed?540:900);
+  ScanSound.play(confirmed?'match':'review');
 }
 function flashMatch(target){flashScan(target,true);}
 function scanStatus(status) {
@@ -877,7 +878,7 @@ async function readCard(source,input) {
       ({matches,checked}=await Scanner.identify(input,()=>current===overlay));
       if(current!==overlay)return;
     }
-    if(matches.length&&(checked||bridge))ScanSound.play();
+    if(matches.length&&bridge)ScanSound.play();
     if(route.page==='results') back();
     const pair=source==='capture'&&input?.wideTray?Scanner.lesson(input):null;
     const example=pair?{source:crypto.randomUUID(),pair}:null;

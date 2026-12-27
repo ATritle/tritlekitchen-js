@@ -1,8 +1,7 @@
 'use strict';
-// A short mechanical click, generated once. Unlock audio in the Scan tap
-// so iOS can play it later when an automatic scan completes.
+// Build both cues on the Scan tap so iOS can play them on later captures.
 globalThis.ScanSound=(()=>{
-  let ctx,buffer,enabled=true;
+  let ctx,buffer,review,enabled=true;
   try{enabled=localStorage.getItem('cardvault.sound')!=='off';}catch{}
   function prepare(){
     if(!enabled)return;
@@ -21,15 +20,27 @@ globalThis.ScanSound=(()=>{
           };
           wave[i]=impulse(0,1280)+.64*impulse(.024,850);
         }
+        // Two descending beeps in one buffer. The gap stays audible even
+        // when the next scan is already processing on the main thread.
+        review=ctx.createBuffer(1,Math.round(ctx.sampleRate*.17),ctx.sampleRate);
+        const tones=review.getChannelData(0);
+        for(let i=0;i<tones.length;i++){
+          const t=i/ctx.sampleRate,second=t>=.096;
+          const elapsed=second?t-.096:t;
+          const gain=Math.max(0,Math.min(1,elapsed/.004,(.074-elapsed)/.022));
+          const phase=2*Math.PI*(second?660:990)*elapsed;
+          tones[i]=gain*(.24*Math.sin(phase)+.04*Math.sin(2*phase));
+        }
       }
       if(ctx.state!=='running')ctx.resume().catch(()=>{});
     }catch{}
   }
-  function play(){
-    if(!enabled||!ctx||!buffer||document.hidden)return;
+  function play(kind='match'){
+    const cue=kind==='review'?review:buffer;
+    if(!enabled||!ctx||!cue||document.hidden)return;
     try{
       const source=ctx.createBufferSource();
-      source.buffer=buffer;
+      source.buffer=cue;
       source.connect(ctx.destination);
       source.start();
       source.onended=()=>source.disconnect();

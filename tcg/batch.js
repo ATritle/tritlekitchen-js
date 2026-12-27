@@ -21,10 +21,8 @@ globalThis.Batch=(()=>{
     // A device short on local storage can finish identification before
     // the photo has been written to IndexedDB. Signal once it is safe.
     if(missingPhotos.has(item)){deferredFeedback.set(item,guide);return;}
-    if(item.id&&item.confirmed){
-      flashMatch(guide);
-      ScanSound.play();
-    }else flashScan(guide,false);
+    if(item.id&&item.confirmed)flashMatch(guide);
+    else flashScan(guide,false);
   }
   function saved() {return !saveError&&!missingPhotos.size;}
   function saveStatus(){
