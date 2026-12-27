@@ -68,9 +68,11 @@ globalThis.Batch=(()=>{
       await img.decode();
       if(!current(item))return;
       const image=document.createElement('canvas');
+      image.wideTray=item.wideTray;
+      image.setHint=item.setHint;
       image.width=img.width;image.height=img.height;
       image.getContext('2d').drawImage(img,0,0);
-      await identify(item,image);
+      await identify(item,image,false);
     }catch{resolved(item,[],false);}
   }
   async function restore() {
@@ -144,9 +146,9 @@ globalThis.Batch=(()=>{
       update(item);
     });
   }
-  function create(thumb,token) {
+  function create(thumb,token,wideTray=false,setHint=null) {
     if(!batchID)batchID=crypto.randomUUID();
-    const item={key:++serial,thumb,token,pending:true,condition:conditions[0],qty:1};
+    const item={key:++serial,thumb,token,wideTray,setHint,pending:true,condition:conditions[0],qty:1};
     items.push(item);
     storePhoto(item);
     checkpoint();
@@ -165,23 +167,25 @@ globalThis.Batch=(()=>{
   }
   async function capture(image) {
     if(!image || !hasRoom())return;
-    const item=create(preview(image));
+    const item=create(preview(image),undefined,!!image.wideTray,image.setHint);
     return identify(item,image);
   }
-  async function identify(item,image) {
+  async function identify(item,image,sound=true) {
     try {
-      const text=await Scanner.read(image,()=>current(item));
-      if(!current(item)) return;
-      const matches=Stack.recognize(text).slice(0,120);
-      const checked=await Scanner.comparePrintings(image,matches,text);
+      const {matches,checked}=await Scanner.identify(image,()=>current(item));
+      if(!current(item))return;
       resolved(item,matches,checked);
+      if(sound&&item.id&&saved())ScanSound.play();
     } catch {resolved(item,[],false);}
     finally {image.width=image.height=0;}
   }
   function nativeScan({token,thumb,text}) {
     const found=token&&items.find(i=>i.token===token);
     const item=found||create('data:image/jpeg;base64,'+thumb,token);
-    if(text!==undefined && item.pending)resolved(item,Stack.recognize(text).slice(0,120),false);
+    if(text!==undefined && item.pending){
+      resolved(item,Stack.recognize(text).slice(0,120),false);
+      if(item.id&&saved())ScanSound.play();
+    }
   }
   function native(results) {
     for(const result of results)nativeScan(result);
@@ -192,7 +196,7 @@ globalThis.Batch=(()=>{
     const {key,id,thumb,pending,condition,qty}=item;
     const c=byID.get(id),q=priceFor(id),k=variantOf(item);
     const p=q?.variants[k],variants=printingOptions(q,k,k==='auto'?'Auto':item.title);
-    const meta=c?esc(c.set.name)+' · '+esc(number(c)):pending?'You can keep scanning':'Search by name or number';
+    const meta=c?esc([c.set.code,number(c),c.set.name].filter(Boolean).join(' · ')):pending?'You can keep scanning':'Search by name or number';
     const action=pending?'':`data-do="batch-match" data-id="${key}"`;
     return `<article class="batch-row" id="scan-${key}" data-key="${key}">
       <div class="row"><button ${action} class="batch-match" ${pending?'disabled':''}>

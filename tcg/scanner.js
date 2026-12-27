@@ -20,6 +20,7 @@ globalThis.Scanner = (() => {
     if(!active) return;
     const changed=active.mode!==mode || active.batch!==batch;
     Object.assign(active,{mode,auto,batch,box:null,current:null});
+    active.tracker.hold.fixed=mode==='holder';
     if(changed) active.tracker.reset();
     else active.tracker.hold.reset();
     video.style.transform=transform(Framing.presets[mode]);
@@ -29,7 +30,8 @@ globalThis.Scanner = (() => {
     stop();
     const token=generation;
     element.style.transform=transform(Framing.presets[mode]);
-    warm().catch(()=>{}); // Start the worker while the camera opens.
+    Visual.warm();
+    warm().catch(()=>{}); // Prepare the text fallback while the camera opens.
     // Use the same lens and field of view as the original holder calibration.
     const input=await navigator.mediaDevices.getUserMedia({video:{
       facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}
@@ -92,7 +94,7 @@ globalThis.Scanner = (() => {
         onCapture(capture());
       } else status(active.auto && tracker.waitingForSwap?'swap':result?'steady':'waiting');
     }
-    timer=setInterval(check,125);
+    timer=setInterval(check,80);
     check();
   }
   function crop(image,x,y,width,height,threshold,resolution=width<.2?2500:1800) {
@@ -116,7 +118,8 @@ globalThis.Scanner = (() => {
     if(!video?.videoWidth || !active) return null;
     const canvas=document.createElement('canvas');
     const w=video.videoWidth, h=video.videoHeight;
-    const rect=active.mode==='holder'?Framing.presets.holder:active.box;
+    const rect=active.mode==='holder'?Framing.presets.tray:active.box;
+    canvas.wideTray=active.mode==='holder';
     const source=rect?Framing.cropRect(w,h,rect):Framing.viewport(w,h);
     canvas.width=Math.round(source[2]);
     canvas.height=Math.round(source[3]);
@@ -139,7 +142,7 @@ globalThis.Scanner = (() => {
   function warm() {
     return ready??=engine().catch(err=>{ready=null;throw err;});
   }
-  async function readImage(input) {
+  async function readImage(input,hits) {
     const img=input instanceof Blob?await createImageBitmap(input):input;
     try {
       if (img.width<100 || img.height<100 || img.height>img.width*4) throw Error('Invalid card dimensions');
@@ -156,18 +159,23 @@ globalThis.Scanner = (() => {
         // artwork and the attacks are expensive and tend to add noise.
         await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:''});
         await region(.18,.03,.45,.055,70);
+        if(Visual.titleMatch(hits,lines[0]))return lines[0];
         if(!Stack.hasTitle(lines[0])) await region(.17,.023,.54,.071,100);
         if(!lines.some(Stack.hasTitle)) {
           await worker.setParameters({tessedit_pageseg_mode:'11'});
           await region(0,0,1,.115,110,1300);
           if(!lines.some(Stack.hasTitle)) await region(0,.025,1,.137,0,1250);
         }
+        if(Visual.titleMatch(hits,lines.join('\n')))return lines.join('\n');
         await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789/'});
         await region(.16,.942,.12,.028);
         if(!hasNumber()) await region(.16,.942,.12,.028,120);
         if(!hasNumber()) {
           await worker.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''});
-          await region(.02,.9,.4,.08,85,1450);
+          await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/ '});
+          await region(.032,.93,.31,.046,0,1850);
+          await worker.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''});
+          if(!hasNumber())await region(.02,.9,.4,.08,85,1300);
           if(!hasNumber()) await region(.68,.915,.29,.065,0,1500);
           if(!hasNumber() && !lines.some(Stack.hasTitle)) await region(0,.87,1,.117,0,1300);
         }
@@ -187,8 +195,8 @@ globalThis.Scanner = (() => {
   }
   // Cancel and reopen can overlap. Never mix two cards' settings on the same worker.
   let queue=Promise.resolve();
-  function read(input,valid=()=>true){
-    const job=queue.then(()=>valid()?readImage(input):'');
+  function read(input,valid=()=>true,hits=[]){
+    const job=queue.then(()=>valid()?readImage(input,hits):'');
     queue=job.catch(()=>{});
     return job;
   }
@@ -253,5 +261,63 @@ globalThis.Scanner = (() => {
     await Promise.race([Promise.allSettled(lookups),timeout(650)]);
     return promote(.75);
   }
-  return {start,stop,capture,read,configure,comparePrintings};
+  function aligned(image){
+    if(!image.wideTray)return image;
+    const ctx=image.getContext('2d',{willReadFrequently:true});
+    const w=image.width,h=image.height;
+    const [x,y,width,height]=Framing.alignTray(ctx.getImageData(0,0,w,h).data,w,h);
+    return crop(image,x/w,y/h,width/w,height/h,0,w);
+  }
+  async function rankCard(input,valid){
+    const photo=input instanceof Blob;
+    const img=photo?await createImageBitmap(input):aligned(input);
+    const empty={matches:[],checked:false};
+    try{
+      if(!valid())return empty;
+      const normalShape=Math.abs(img.width/img.height-63/88)<.075;
+      const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+      if(normalShape&&!Visual.ready)await Promise.race([Visual.warm(),wait(180)]);
+      let hits=normalShape?Visual.rank(img):[];
+      if(!valid())return empty;
+      if(Visual.certain(hits))return {matches:Visual.choices(hits),checked:true};
+      const text=await read(photo?input:img,valid,hits).catch(()=>'');
+      if(!valid())return empty;
+      if(!hits.length&&normalShape&&Visual.ready)hits=Visual.rank(img);
+      let matches=Stack.recognize(text).slice(0,120);
+      const first=matches[0],winner=hits[0];
+      const pair=first&&Stack.exactPrint(text,first);
+      if(pair)return {matches,checked:true};
+      const titled=Visual.titleMatch(hits,text);
+      if(titled&&!/\d\s*\/\s*\d/.test(text)){
+        matches=[...new Set([titled.card,...matches,...Visual.choices(hits)])].slice(0,120);
+        return {matches,checked:true};
+      }
+      // Break close artwork ties with the title or collector number when possible.
+      if(winner){
+        const gap=winner.score-(hits[1]?.score||0);
+        const supported=matches.find(c=>c===winner.card);
+        const tie=hits.find(h=>h.card===first&&h.score>=winner.score-.045);
+        const strong=Visual.certain(hits)||(winner.score>=.8&&gap>.072&&supported);
+        const tentative=winner.score>=.76&&gap>.06&&(!first||winner.card.key===first.key);
+        if(!tie&&(strong||tentative)){
+          matches=[...new Set([winner.card,...matches,...Visual.choices(hits)])].slice(0,120);
+        }else if(winner.score>.7){
+          matches=[...new Set([...matches.slice(0,1),...hits.filter(h=>h.score>.68).map(h=>h.card),...matches])].slice(0,120);
+        }
+        if(strong||tie||tentative)return {matches,checked:!!strong&&matches[0]===winner.card,text};
+      }
+      const checked=!!matches.length&&matches.slice(0,12).some(c=>c.image&&!Visual.has(c.id))
+        &&await comparePrintings(img,matches,text);
+      return {matches,checked,text};
+    } finally{
+      if(photo)img.close?.();
+      else if(img!==input)img.width=img.height=0;
+    }
+  }
+  async function identify(input,valid=()=>true){
+    const {matches,checked,text=''}=await rankCard(input,valid);
+    if(!checked&&input.setHint)Stack.prioritizeSet(matches,input.setHint,text);
+    return {matches,checked};
+  }
+  return {start,stop,capture,read,configure,comparePrintings,identify,aligned};
 })();

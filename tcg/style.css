@@ -181,7 +181,7 @@ dialog::backdrop{background:#02040bd1;backdrop-filter:blur(3px)}
 #viewfinder{position:relative;background:#17223b;color:white;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border-radius:20px;overflow:hidden;width:min(100%,37dvh);aspect-ratio:63/88;margin:10px auto}
 #viewfinder video{position:absolute;inset:0;object-fit:cover;width:100%;height:100%}
 #viewfinder .guide{position:absolute;inset:5%;border:2px solid white;border-radius:14px;box-shadow:0 0 0 50px #19284466}
-#viewfinder.unavailable{width:100%;aspect-ratio:2/1;gap:12px}
+#viewfinder.unavailable{width:100%;aspect-ratio:auto;min-height:192px;gap:8px;padding:16px 0}
 #viewfinder p{font-size:14px;padding:0 14px}
 .scanbody .note{text-align:center;margin:14px 0}
 .reading{padding:55px 18px}
@@ -362,3 +362,21 @@ input::placeholder{color:#939fb9}
   .access-brand{margin-bottom:16px}.signed-out #page{padding:16px}
   .access-panel{padding-bottom:17px}.access-divider{font-size:13px}
 }
+
+/* Set identifiers sit alongside dates, including in narrow collection rows. */
+.set-meta{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;margin:6px 0 9px;font-size:12px;font-weight:550;color:var(--muted);line-height:1.35;letter-spacing:0}
+.set-meta time{white-space:nowrap}
+.setcode{padding:2px 6px;border-radius:5px;background:#273554;color:#c4d2ff;letter-spacing:.045em;font-size:11px;font-weight:750}
+.set-info small{margin-bottom:0}
+.set-info .set-meta{margin-top:5px}
+.scan-set{gap:7px;margin-top:6px;margin-bottom:-6px}
+.clear-hint{max-width:80%;padding:5px 12px;border-radius:12px;background:var(--soft);gap:10px}
+.cardinfo small.print-ref{color:#bbc9f8;font-size:clamp(10px,3vw,12px);font-weight:650;white-space:normal;overflow-wrap:anywhere}
+.subgroup{align-items:center;text-align:left;gap:9px}
+.subgroup .set-meta{margin:5px 0 0}
+.subgroup small{white-space:nowrap}
+.subgroup svg{flex-shrink:0}
+.access-form .remember{display:flex;align-items:center;gap:10px;padding:2px 0;min-height:33px;font-size:14px;font-weight:550}
+.access-form .remember input{margin:0;padding:0;width:20px;height:20px;min-height:20px;accent-color:var(--action)}
+#viewfinder .camera-help{max-width:90%;margin:8px auto;font-size:14px;line-height:1.45;text-align:center;color:var(--ink)}
+.permit-note{border-radius:12px;background:var(--soft);padding:12px 14px}

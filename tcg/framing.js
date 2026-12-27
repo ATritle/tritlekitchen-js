@@ -4,6 +4,7 @@ globalThis.Framing=(()=>{
   const W=378, H=528;
   const presets={
     holder: {x:.409,y:.589,width:.317,height:.317},
+    tray: {x:.409,y:.589,width:.354,height:.354},
     handheld:{x:.5,y:.5,width:.89,height:.89}
   };
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -16,7 +17,7 @@ globalThis.Framing=(()=>{
     return [left+width*(box.x-box.width/2),top+height*(box.y-box.height/2),width*box.width,height*box.height];
   }
   function zoom(box) {
-    const scale=box===presets.holder?2.8:Math.max(1,.89/Math.max(box.width,box.height));
+    const scale=box===presets.holder?2.55:Math.max(1,.89/Math.max(box.width,box.height));
     const offset=v=>clamp((.5-v)*scale,(1-scale)/2,(scale-1)/2);
     return {scale,dx:offset(box.x),dy:offset(box.y)};
   }
@@ -171,11 +172,51 @@ globalThis.Framing=(()=>{
     }
     if(detail<50)return null;
     const n=sample.length*9;
-    if(sq/n-(sum/n)**2<185 || detail<185 || top<28 || bottom<24 || left<32 || right<32)
+    if(sq/n-(sum/n)**2<130 || detail<142 || top<22 || bottom<17 || left<25 || right<25)
       return {uncertain:true};
     return {box:presets.holder,sample};
   }
+  // Locate opposing borders within the wider saved crop. Only the recognition
+  // image is aligned. Neither the live view nor the original scan can move.
+  function alignTray(rgba,w,h){
+    const expected=presets.holder.width/presets.tray.width;
+    const gray=i=>(rgba[i]*3+rgba[i+1]*6+rgba[i+2])*.1;
+    function axis(size,stride,across,other){
+      const extent=Math.round(size*expected),pad=(size-extent)/2;
+      function peaks(sign){
+        const scores=[];
+        for(let d=2;d<Math.ceil(pad*2.4);d++){
+          const k=sign>0?d:size-d;
+          let hits=0,strength=0;
+          for(let n=0;n<48;n++){
+            const i=4*(k*stride+Math.round(other*(.16+.68*n/47))*across);
+            const edge=Math.abs(gray(i-8*stride)-gray(i+4*stride));
+            if(edge>=8){hits++;strength+=Math.min(edge,45);}
+          }
+          if(hits>=26)scores.push({k,score:hits+strength/60-Math.abs(d-pad)*32/size});
+        }
+        return scores;
+      }
+      const near=peaks(1),far=peaks(-1);
+      let best=0,start=pad,end=size-pad;
+      for(const l of near)for(const r of far){
+        const deviation=Math.abs(r.k-l.k-extent)/size;
+        if(deviation>.044)continue;
+        const score=l.score+r.score-deviation*900;
+        if(score>best){best=score;start=l.k;end=r.k;}
+      }
+      if(!best){
+        const l=near.sort((a,b)=>b.score-a.score)[0],r=far.sort((a,b)=>b.score-a.score)[0];
+        const shift=(l?.score||0)>(r?.score||0)?l.k-pad:r?r.k-size+pad:0;
+        start+=clamp(shift,-pad,pad);end=start+extent;
+      }
+      return [Math.round(start),Math.round(end-start)];
+    }
+    const [x,width]=axis(w,1,w,h),[y,height]=axis(h,w,1,w);
+    return [x,y,width,height];
+  }
   class SteadyCard {
+    constructor(fixed=false){this.fixed=fixed;this.reset();}
     reset(){this.first=null;this.fired=false;}
     update(frame,time) {
       if(this.fired) return false;
@@ -184,15 +225,19 @@ globalThis.Framing=(()=>{
       let changed=!first || time-this.last>420;
       if(!changed){
         const a=first.box,b=frame.box;
-        let diff=0;
-        for(let i=0;i<frame.sample.length;i++) diff+=Math.abs(first.sample[i]-frame.sample[i]);
-        changed=diff/frame.sample.length>12 || Math.hypot(a.x-b.x,a.y-b.y)>a.width*.022 ||
+        let diff=0,lighting=0;
+        if(this.fixed){
+          for(let i=0;i<frame.sample.length;i++)lighting+=first.sample[i]-frame.sample[i];
+          lighting=clamp(lighting/frame.sample.length,-18,18);
+        }
+        for(let i=0;i<frame.sample.length;i++) diff+=Math.abs(first.sample[i]-frame.sample[i]-lighting);
+        changed=diff/frame.sample.length>(this.fixed?5.5:12) || Math.hypot(a.x-b.x,a.y-b.y)>a.width*.022 ||
           Math.abs(a.width-b.width)+Math.abs(a.height-b.height)>a.width*.06;
       }
       if(changed){this.first=frame;this.since=time;this.frames=0;}
       this.last=time;
       this.frames++;
-      this.fired=this.frames>=6 && time-this.since>=800;
+      this.fired=this.fixed?this.frames>=4&&time-this.since>=310:this.frames>=6&&time-this.since>=800;
       return this.fired;
     }
   }
@@ -202,7 +247,7 @@ globalThis.Framing=(()=>{
   function appearance(sample) {
     const values=[];
     let mean=0;
-    for(let y=2;y<26;y+=3) for(let x=1;x<19;x+=3) {
+    for(let y=2;y<15;y+=3) for(let x=1;x<19;x+=3) {
       let sum=0;
       for(let r=0;r<3;r++)for(let k=0;k<3;k++)sum+=sample[20*(y+r)+x+k];
       values.push(sum/9);mean+=sum/9;
@@ -228,7 +273,7 @@ globalThis.Framing=(()=>{
         const a=appearance(frame.sample),b=this.previous;
         let dot=0,aa=0,bb=0;
         for(let i=0;i<a.length;i++){dot+=a[i]*b[i];aa+=a[i]**2;bb+=b[i]**2;}
-        if(dot>=.82*Math.sqrt(aa*bb)){
+        if(dot>=.85*Math.sqrt(aa*bb)){
           this.hold.reset();
           return false;
         }
@@ -239,6 +284,6 @@ globalThis.Framing=(()=>{
     }
     get waitingForSwap(){return !!this.previous && !this.hold.first;}
   }
-  return {W,H,presets,viewport,cropRect,zoom,detect,inspectHolder,SteadyCard,BatchTracker};
+  return {W,H,presets,viewport,cropRect,zoom,detect,inspectHolder,alignTray,SteadyCard,BatchTracker};
 })();
 

@@ -60,6 +60,7 @@ function persistBatch(values,batchID) {
   return task;
 }
 async function start() {
+  if(!bridge)Visual.warm();
   try {await Batch.restore();}
   catch {notify('Could not open the draft on this device. Check available storage.',true);}
   render();
@@ -117,8 +118,17 @@ function cardImage(c,large=false) {
 function setLogo(s) {
   return `<span class="logo logo-${s.series}">${icon('Layers3',25)}${s.logo?`<img loading="lazy" alt="" src="${esc(s.logo)}">`:''}</span>`;
 }
+const dateFormat=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+function setDate(s){return s.releaseDate?dateFormat.format(new Date(s.releaseDate+'T00:00:00Z')):'';}
+function setMeta(s) {
+  const code=s.code?'<b class="setcode">'+esc(s.code)+'</b>':'';
+  const date=s.releaseDate?'<time datetime="'+esc(s.releaseDate)+'">'+esc(setDate(s))+'</time>':'';
+  return '<span class="set-meta">'+code+date+'</span>';
+}
 function number(c) {
-  return '#' + decodeURIComponent(c.num)+(c.set.official && !c.set.name.includes('Promo')?'/'+c.set.official:'');
+  const digits=['me','sv','swsh'].includes(c.set.series)&&/^\d{3}$/.test(c.num)?3:1;
+  const total=String(c.set.official).padStart(digits,'0');
+  return '#' + decodeURIComponent(c.num)+(c.set.official && !c.set.name.includes('Promo')?'/'+total:'');
 }
 const priceFor=id=>state.prices[id]||seedPrices[id];
 const quoteFor=(id,key)=>priceFor(id)?.variants[key||preferred(priceFor(id))];
@@ -130,8 +140,10 @@ function tile(c,e,showHeart=false) {
   return `<article class="tile">
     <button class="card" data-do="card" data-id="${esc(c.id)}" ${e?`data-edit="${esc(keyOf(e))}"`:''}>
       <span class="cover">${cardImage(c)}${qty?badge('×'+qty,'owned'):''}</span>
-      <span class="cardinfo"><strong>${esc(c.name)}</strong><small>${esc(e?variant:c.set.name)}${!e?' · '+number(c):''}</small>
-      ${e?`<small>${esc(e.condition)} · #${esc(c.num)}</small>`:''}
+      <span class="cardinfo"><strong>${esc(c.name)}</strong>
+      ${!e&&route.page!=='set'?'<small>'+esc(c.set.name)+'</small>':''}
+      <small class="print-ref">${c.set.code?esc(c.set.code)+' ':''}${esc(number(c))}</small>
+      ${e?`<small>${esc(variant)}</small><small>${esc(e.condition)}</small>`:''}
       ${p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(e?.variant)}">${money(p?.market)}</b>`:''}</span>
       ${e&&e.qty>1?`<span class="subtotal">${money(p?.market==null?null:p.market*e.qty)}<small>${copyCount(e.qty)}</small></span>`:''}
     </button>${showHeart?heart(c.id,'tileheart'):''}
@@ -144,7 +156,7 @@ function setRow(s,unique) {
   const n=s.cards.filter(c=>unique.has(c.id)).length;
   return `<button class="set" data-do="set" data-id="${s.id}">
     ${setLogo(s)}<span class="set-info"><strong>${esc(s.name)}</strong>
-    <small>${esc(s.seriesName)}</small>
+    <small>${esc(s.seriesName)}</small>${setMeta(s)}
     <span class="progress"><i style="width:${100*n/s.cards.length}%"></i></span></span>
     <span class="progress-count">${n} / ${s.cards.length}</span>${icon('ChevronRight',17)}</button>`;
 }
@@ -191,7 +203,8 @@ function render() {
   if (route.page==='set') {
     const s=bySet.get(route.id), unique=new Set(state.entries.map(e=>e.id));
     const n=s.cards.filter(c=>unique.has(c.id)).length;
-    prefix=`<div class="sethero">${setLogo(s)}<div><small>${esc(s.seriesName)}</small><h2>${n} of ${s.cards.length} cards</h2><span class="progress"><i style="width:${n/s.cards.length*100}%"></i></span></div></div>`+
+    prefix=`<div class="sethero">${setLogo(s)}<div><small>${esc(s.seriesName)}</small>${setMeta(s)}<h2>${n} of ${s.cards.length} cards</h2><span class="progress"><i style="width:${n/s.cards.length*100}%"></i></span>
+      ${bridge?'':'<button class="link scan-set" data-do="scan-set" data-id="'+esc(s.id)+'">'+icon('ScanLine',17)+' Scan this set</button>'}</div></div>`+
       `<div class="segmented">${['All','Owned','Missing'].map(t=>`<button data-do="subset" data-id="${t}" class="${t===(route.subset||'All')?'on':''}">${t}</button>`).join('')}</div>`;
   }
   if (route.page==='collection') {
@@ -201,7 +214,7 @@ function render() {
   }
   if (route.page==='results') prefix=`<div class="hint">${icon('ScanSearch',24)}<p>${route.ids.length?'Check the artwork, number and set before adding.':'No clear match. Try a closer photo or search by name and number.'}</p><button class="link" data-do="scan">${route.ids.length?'Scan next':'Retry'}</button></div>`;
   if (route.page==='spotlight') prefix='<p class="note">Featured prints · TCGplayer market prices in USD</p>';
-  if (route.page!=='spotlight') prefix+=searchBox(route.page==='sets'?'Search sets or series':route.page==='results'?'Search all cards instead':undefined);
+  if (route.page!=='spotlight') prefix+=searchBox(route.page==='sets'?'Search sets, codes or series':route.page==='results'?'Search all cards instead':undefined);
   $('#page').innerHTML=prefix+'<div id="contents"></div>';
   renderContents();
 }
@@ -209,7 +222,8 @@ function renderContents(){
   const p=route.page, q=route.q||'', noResults=empty('No matches','Try another name or card number.','Search');
   let body='';
   if (p==='sets') {
-    const results=sets.filter(s=>s.key.includes(Stack.clean(q)));
+    const exact=sets.filter(s=>s.code&&s.code===q.trim().toUpperCase());
+    const results=exact.length?exact:sets.filter(s=>s.key.includes(Stack.clean(q)));
     for (const id of [...new Set(results.map(s=>s.series))]) {
       body+=section(esc(catalog.series[id]))+setList(results.filter(s=>s.series===id));
     }
@@ -253,18 +267,18 @@ function collection(q) {
   const found=new Set(search(q,entries.map(e=>byID.get(e.id))));
   const items=sorted(entries.filter(e=>found.has(byID.get(e.id))),state.prices,sort);
   let body=`<div class="row controls"><button class="chip" data-do="sort">${icon('ArrowUpDown',16)}${sortOptions[sort]}</button>
-    <label class="chip">${icon('ListFilter',17)}${filter==='all'?'All sets':esc(bySet.get(filter).name)}
-    <select id="filter" aria-label="Filter by set"><option value="all">All sets</option>${groups.map(s=>`<option value="${s.id}" ${filter===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>${layoutButton()}</div>`;
+    <label class="chip">${icon('ListFilter',17)}${filter==='all'?'All sets':esc(bySet.get(filter).code||bySet.get(filter).name)}
+    <select id="filter" aria-label="Filter by set"><option value="all">All sets</option>${groups.map(s=>`<option value="${s.id}" ${filter===s.id?'selected':''}>${esc([s.code,s.name,setDate(s)].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>${layoutButton()}</div>`;
   if (!items.length) return body+empty('No matches','Try a different search or set.','Search');
   const list=entries=>`<div class="grid ${rows?'rows':''}">${entries.map(e=>tile(byID.get(e.id),e)).join('')}</div>`;
-  if (!grouped) return body+list(items);
+  if (!grouped) return body+(filter!=='all'?setMeta(bySet.get(filter)):'')+list(items);
   const seriesIDs=[...new Set(items.map(e=>byID.get(e.id).set.series))];
   for (const id of seriesIDs) {
     body+=section(esc(catalog.series[id]));
     const seriesItems=items.filter(e=>byID.get(e.id).set.series===id);
     for (const set of new Set(seriesItems.map(e=>byID.get(e.id).set))) {
       const group=seriesItems.filter(e=>byID.get(e.id).set===set);
-      body+=`<button class="subgroup" data-do="set" data-id="${set.id}">${esc(set.name)} ${icon('ChevronRight',15)}<small>${count(totals(group,state.prices).qty,'card')}</small></button>`+list(group);
+      body+=`<button class="subgroup" data-do="set" data-id="${set.id}"><span>${esc(set.name)}${setMeta(set)}</span><small>${count(totals(group,state.prices).qty,'card')}</small>${icon('ChevronRight',16)}</button>`+list(group);
     }
   }
   return body;
@@ -360,7 +374,7 @@ function showDetail() {
   openSheet(`<div class="detail-head"><div class="bar">${round('close','Close','X')}${heart(id)}</div>
       <button class="enlarge" aria-label="Enlarge card" data-do="zoom">${cardImage(c,true)}</button></div>
     <div class="detail-body"><h2>${esc(c.name)}</h2>
-      <button class="link setlink" data-do="set" data-id="${c.set.id}">${esc(c.set.name)} · ${number(c)} ${icon('ChevronRight',15)}</button>
+      <button class="link setlink" data-do="set" data-id="${c.set.id}">${esc(c.set.name)} · ${number(c)} ${icon('ChevronRight',15)}</button>${setMeta(c.set)}
       <div id="quote"></div>
       <div class="fields">
         <label>Condition<select id="condition">${conditions.map(s=>`<option ${s===condition?'selected':''}>${s}</option>`).join('')}</select></label>
@@ -421,6 +435,8 @@ function settings() {
     <button data-do="refresh">Refresh saved prices ${icon('RefreshCw',18)}</button>
     <button data-do="export" ${state.entries.length?'':'disabled'}>Export collection as CSV ${icon('FileDown',19)}</button>
     <h3>Card scanner</h3>
+    <button data-do="sound" role="switch" aria-checked="${ScanSound.enabled}">Scan confirmation click <span class="switch ${ScanSound.enabled?'active':''}"></span></button>
+    ${bridge?'':'<p class="permit-note">To keep camera access on iPhone, open this site in Safari. Tap the Page Menu, then Website Settings → Camera → Allow.</p>'}
     <p>Leave Batch and Auto scan on to scan a stack. Swap cards when the count goes up. For identical copies, clear the holder briefly between cards. Draft scans and their cropped images save on this device until added or discarded. Tap Scan to resume, then Review to check matches. Use Handheld for a wider view.</p>
     <h3>Pricing &amp; privacy</h3>
     <p>Recognition runs on this device. Photos stay here. Card IDs are used to request prices and artwork from TCGdex. Your collection and recognized batch progress sync to your account.</p>
@@ -464,18 +480,24 @@ function cameraPreferences() {
   Batch.controls();
   Scanner.configure(mode,auto,Batch.enabled());
 }
+let scanHint=null;
 function captured(image) {
   if (!image) return;
+  image.setHint=scanHint;
   if(Batch.enabled()) Batch.capture(image);
   else readCard('capture',image);
 }
-function scan(resume=false) {
+function scan(resume=false,preferredSet=resume?scanHint:null) {
+  ScanSound.prepare();
   if(!resume && Batch.hasItems()) {Batch.review();return;}
+  scanHint=preferredSet;
   closeSheet();
   if (bridge) { readCard('camera');return; }
-  openSheet(titlebar('Scan cards')+`<div class="scanbody">
+  const target=bySet.get(scanHint);
+  const header=target?`<div class="bar"><button class="link clear-hint" data-do="clear-hint" aria-label="Stop preferring ${esc(target.name)}">Prefer ${esc(target.code||target.name)} ${icon('X',17)}</button>${round('close','Close','X')}</div>`:titlebar('Scan cards');
+  openSheet(header+`<div class="scanbody">
     <div class="segmented" aria-label="Camera framing">
-      <button data-do="mode" data-id="holder">Fixed · 2.8×</button>
+      <button data-do="mode" data-id="holder">Fixed · 2.55×</button>
       <button data-do="mode" data-id="handheld">Handheld · 1×</button>
     </div>
     <div id="viewfinder"><video muted autoplay playsinline></video><div class="guide"></div><p>Starting camera…</p></div>
@@ -503,11 +525,12 @@ function scan(resume=false) {
     view.querySelector('p').remove();
     cameraPreferences();
     shutter.disabled=!Batch.hasRoom();
-  }).catch(()=>{
+  }).catch(error=>{
     if(!view.isConnected) return;
     Scanner.stop();
     view.className='unavailable';
-    view.innerHTML=icon('Camera',35)+'<p>Camera unavailable.<br>Choose a card photo or allow camera access.</p>';
+    const denied=error?.name==='NotAllowedError';
+    view.innerHTML=icon('Camera',32)+'<p class="camera-help">'+(denied?'Camera access is off. In Safari, tap Page Menu → Website Settings → Camera → Allow, then try again.':'Camera unavailable. Close other camera apps or choose a photo.')+'</p><button class="link" data-do="retry-camera">Try camera again</button>';
     shutter.remove();
     sheet.querySelector('.scan-toggles').hidden=true;
     $('#scan-status').remove();
@@ -518,15 +541,18 @@ async function readCard(source,input) {
   const current=overlay={source};
   openSheet(`<div class="reading">${icon('ScanLine',48)}<h2>Reading card…</h2><p>Looking for the name and number</p><button class="link" data-do="close">Cancel</button></div>`);
   try {
-    const text=bridge?await bridge.postMessage({action:source,resume:Batch.hasItems()?'yes':'no'}):await Scanner.read(input,()=>current===overlay);
-    if (current!==overlay) return;
-    if (Array.isArray(text)) {Batch.native(text);return;}
-    if (text===null) {if(Batch.hasItems())Batch.review();else closeSheet();return;}
-    const matches=Stack.recognize(text).slice(0,120);
-    if (!bridge && source==='capture') {
-      await Scanner.comparePrintings(input,matches,text);
-      if(current!==overlay) return;
+    let matches;
+    if(bridge){
+      const text=await bridge.postMessage({action:source,resume:Batch.hasItems()?'yes':'no'});
+      if (current!==overlay) return;
+      if (Array.isArray(text)) {Batch.native(text);return;}
+      if (text===null) {if(Batch.hasItems())Batch.review();else closeSheet();return;}
+      matches=Stack.recognize(text).slice(0,120);
+    }else{
+      ({matches}=await Scanner.identify(input,()=>current===overlay));
+      if(current!==overlay)return;
     }
+    if(matches.length)ScanSound.play();
     if(route.page==='results') back();
     navigate({page:'results',ids:matches.map(c=>c.id)});
     if (matches.length) refresh([matches[0].id],false);
@@ -545,9 +571,13 @@ document.addEventListener('click',event=>{
     case 'back':back();break;
     case 'close':Batch.dismiss();break;
     case 'settings':settings();break;
+    case 'sound':ScanSound.toggle();settings();break;
+    case 'retry-camera':scan(true);break;
     case 'export':exportCSV();break;
     case 'find':navigate({page:'search'});$('#query').focus();break;
     case 'scan':scan();break;
+    case 'scan-set':scan(true,id);break;
+    case 'clear-hint':scanHint=null;sheet.querySelector('.bar').outerHTML=titlebar('Scan cards');break;
     case 'photo':if(bridge)readCard('photo');else $('#upload').click();break;
     case 'mode':state.scanMode=id;cameraPreferences();save();break;
     case 'auto':state.autoScan=state.autoScan===false;cameraPreferences();save();break;

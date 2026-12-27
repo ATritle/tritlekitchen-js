@@ -1,5 +1,5 @@
 'use strict';
-// Credentials and the short-lived session live only in this page. Local
+// Passwords and the short-lived session live only in this page. Local
 // collection, pending changes and thumbnails are partitioned by account ID.
 globalThis.Account=(()=>{
   const endpoint='https://aa-card-vault.tritle-aaron.workers.dev';
@@ -18,7 +18,8 @@ globalThis.Account=(()=>{
     storage:'Local storage is unavailable. Keep this page open until sync finishes.',
     unavailable:'Cannot reach Card Vault. Check your connection and try again.'
   };
-  async function api(action,body={}) {
+  let renewing;
+  async function api(action,body={},retry=true) {
     let result;
     try{
       if(bridge){
@@ -32,6 +33,17 @@ globalThis.Account=(()=>{
         if(!response.ok&&!result.error)throw Error();
       }
     }catch{result={error:'unavailable'};}
+    // An iPhone can leave a tab suspended longer than its access session.
+    // Renew the token without replacing unsynced edits or their base revision.
+    if(result.error==='expired'&&retry&&ready&&!closed&&DeviceLogin.enabled()&&
+       ['load','save','password'].includes(action)){
+      renewing??=DeviceLogin.restore(api).finally(()=>{renewing=null;});
+      const {auth}=await renewing;
+      if(auth.uid===uid&&ready&&!closed){
+        token=auth.token;
+        return api(action,body,false);
+      }
+    }
     if(result.error)throw Object.assign(Error(messages[result.error]||messages.unavailable),{kind:result.error});
     return result;
   }
@@ -53,11 +65,28 @@ globalThis.Account=(()=>{
       <label>Email address<input required name="email" value="${esc(email)}" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="you@example.com"></label>
       ${reset?'<label>Recovery code<input name="code" required autocomplete="off" autocapitalize="none" spellcheck="false"></label>':''}
       ${pass('password',reset?'New password':'Password',create||reset)}
+      <label class="remember"><input type="checkbox" name="remember" checked>Stay signed in on this device</label>
       ${create||reset?'<small>Use at least 15 characters. A passphrase works well.</small>'+pass('confirm','Confirm password',true):btn('recover','Forgot password?')}
       ${create?'<small>Your email is your login ID. We don’t send verification or reset emails. Save the recovery code shown next. Card details sync to Cloudflare. Photos stay on this device.</small>':''}
       ${errorArea}<button type="submit" class="primary">${title}${icon('ArrowRight',19)}</button>
       <div class="access-divider">${mode==='login'?'New to Card Vault?':'Already have an account?'}
       ${mode==='login'?btn('signup','Create account'):btn('login','Sign in')}</div></form>`);
+  }
+  async function begin(callback){
+    starting=callback;
+    if(!DeviceLogin.enabled()){show();return;}
+    frame('Opening your vault','Checking this device…','');
+    let saved;
+    try{saved=await DeviceLogin.restore(api);}
+    catch(error){
+      if(error.kind==='expired')await DeviceLogin.clear();
+      show();
+      $('.access-error').textContent=error.kind==='expired'?'Please sign in again.':'Couldn’t reconnect. Refresh to retry or sign in below.';
+      return;
+    }
+    email=saved.email;
+    try{await enter(saved.auth);}
+    catch(error){frame('Couldn’t open your vault',esc(error.message),btn('restart','Try again','primary'));}
   }
   function decision(title,text,yes,no){
     return new Promise(resolve=>{
@@ -236,6 +265,7 @@ globalThis.Account=(()=>{
   function manage() {
     openSheet(titlebar('Your account')+`<div class="options account-menu">
       <strong>${esc(email)}</strong><small data-sync-status>${esc(status())}</small>
+      <small>${DeviceLogin.enabled()?'Staying signed in on this device · Sign out to forget it.':'Signed in for this session only.'}</small>
       <button data-account="sync">Sync now ${icon('RefreshCw',19)}</button>
       <button data-account="password">Change password ${icon('ChevronRight',19)}</button>
       <button data-account="logout">Sign out ${icon('ArrowRight',19)}</button>
@@ -260,6 +290,7 @@ globalThis.Account=(()=>{
   async function signout(){
     await writes;
     if(!await flush()&&!confirm('Some edits are only on this device. Sign out and sync them the next time you sign in?'))return;
+    await DeviceLogin.clear();
     try{await api('logout');}catch{}
     restart();
   }
@@ -279,6 +310,7 @@ globalThis.Account=(()=>{
         if(data.confirm!=='DELETE')throw Error('Type DELETE to confirm.');
         closed=true;
         await api('delete',{password:data.password});
+        await DeviceLogin.clear();
         const draft=Drafts.read();
         if(draft)Drafts.remove(draft.id,draft.items.map(i=>i.key));
         Drafts.save(null,[]);
@@ -291,9 +323,12 @@ globalThis.Account=(()=>{
         openSheet(titlebar('New recovery code')+`<div class="options"><p>Store this code in your password manager. Your previous code no longer works.</p><code class="recovery-code">${esc(result.code)}</code></div>`);
       }else {
         email=data.email.trim().toLowerCase();
-        const result=await api(mode,{email,password:data.password,code:data.code});
+        const keys=data.remember?await DeviceLogin.generate():null;
+        const result=await api(mode,{email,password:data.password,code:data.code,publicKey:keys?.publicKey});
+        const saved=await DeviceLogin.save(email,result.device,keys);
         form.reset();
         await enter(result);
+        if(data.remember&&!saved)notify('Signed in for this session only. Device storage is unavailable.',true);
       }
     }catch(error){
       if(mode==='delete')closed=false;
@@ -319,7 +354,7 @@ globalThis.Account=(()=>{
         if(await flush()){
           const result=await api('load');
           if(result.rev!==revision) {
-            if(confirm('Account updates are available. Sign in again to load them?'))await signout();
+            if(confirm('Account updates are available. Reload to sync?'))restart();
           }else b.textContent='Up to date';
         }else if(['expired','conflict'].includes(problem)&&confirm(status()))restart();
       }catch(error){sheet.querySelector('.access-error').textContent=error.message;}
@@ -329,6 +364,6 @@ globalThis.Account=(()=>{
   });
   addEventListener('online',flush);
   document.addEventListener('visibilitychange',()=>{if(ready)flush();});
-  return {begin:callback=>{starting=callback;show();},changed,settingsBlock,
+  return {begin,changed,settingsBlock,
     get owner(){return uid;},get active(){return ready&&!closed;},flush};
 })();

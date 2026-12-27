@@ -8,10 +8,10 @@ globalThis.Stack = (() => {
   const byID = new Map(), bySet = new Map(), numbers = new Map();
   const series = catalog.series;
   const sets = Object.entries(catalog.sets).map(([id, set],order) => {
-    const group = { ...set, id, order, seriesName: series[set.series] };
+    const group = { ...set, ...globalThis.setInfo?.[id], id, order, seriesName: series[set.series] };
     const path = 'https://assets.tcgdex.net/en/' + set.series + '/' + id + '/';
     group.logo = catalog.localLogos.includes(id) ? 'art/' + id + '.webp' : set.logo ? path + 'logo.webp' : '';
-    group.key = clean(group.name + ' ' + group.seriesName + ' ' + id);
+    group.key = clean(group.name + ' ' + group.seriesName + ' ' + id + ' ' + (group.code||''));
     group.cards = set.cards.map(([num, name, art]) => {
       const cid = id + '-' + num;
       const image = catalog.spotlight[cid] ? 'art/' + cid + '.webp' : art === 0 ? '' : path + num;
@@ -26,6 +26,17 @@ globalThis.Stack = (() => {
     return group;
   }).reverse();
   const all = sets.flatMap(s=>s.cards);
+  const knownCodes=new Set(sets.map(s=>s.code).filter(Boolean));
+  function setClues(text){
+    const codes=new Set(),ids=new Set();
+    for(const m of text.toUpperCase().matchAll(/\b([A-Z0-9]{3,4})\s*(?:EN\s*)?([0-9]{1,3})(?=\s*\/|\b)/g)){
+      if(!knownCodes.has(m[1])||(!/EN/.test(m[0])&&!/^\s*\//.test(text.slice(m.index+m[0].length))))continue;
+      codes.add(m[1]);
+      ids.add(m[1]+'-'+numberKey(m[2]));
+    }
+    for(const m of text.toUpperCase().matchAll(/\b([A-Z0-9]{3,4})\s*EN\b/g))if(knownCodes.has(m[1]))codes.add(m[1]);
+    return {codes,ids};
+  }
   const titles=new Set(all.map(c=>c.key));
   const hasTitle=text=>String(text).split(/\r?\n/).some(s=>{
     const key=compact(s);
@@ -37,11 +48,13 @@ globalThis.Stack = (() => {
     if (byID.has(input.trim()) && cards.includes(byID.get(input.trim()))) return [byID.get(input.trim())];
     const parts = q.split(' ').map(p=>({p,num:/^\d+$/.test(p),key:numberKey(p)}));
     const query = compact(q);
+    const exactCode=parts.length>1&&knownCodes.has(parts[0].p.toUpperCase())&&parts[1].num;
     return cards.filter(c => parts.every(({p,num,key}) => {
       if (num) return c.digits === key || String(c.set.official) === String(+p) ||
         c.set.key.split(' ').includes(p) || c.key.includes(p);
       return c.key.includes(p) || c.set.key.includes(p) || c.digits === key;
-    })).sort((a,b) => Number(b.key === query)-Number(a.key === query) ||
+    })).sort((a,b) => (exactCode?Number(b.set.code===parts[0].p.toUpperCase())-Number(a.set.code===parts[0].p.toUpperCase()):0) ||
+      Number(b.key === query)-Number(a.key === query) ||
       Number(b.key.startsWith(parts[0].p))-Number(a.key.startsWith(parts[0].p)) || Number(!!b.image)-Number(!!a.image));
   }
 
@@ -57,7 +70,23 @@ globalThis.Stack = (() => {
     }
     return d+(a.length-i)+(b.length-j)<=1;
   }
+  function exactPrint(text,card){
+    const {codes,ids}=setClues(text);
+    if(codes.size&&!codes.has(card.set.code))return false;
+    if(ids.has(card.set.code+'-'+card.digits))return true;
+    if(!card.set.official||!compact(text).includes(card.key))return false;
+    return [...text.matchAll(/\b([A-Z]*\d{1,3})\s*\/\s*[A-Z]*(\d{1,3})\b/gi)]
+      .some(([,num,count])=>numberKey(num)===card.digits&&Number(count)===card.set.official);
+  }
+  // A selected set only breaks ties between same-name cards. Printed
+  // evidence or a confident visual match always takes priority.
+  function prioritizeSet(cards,setId,text){
+    if(!cards.length||setClues(text).codes.size||/\d\s*\/\s*\d/.test(text))return;
+    const index=cards.findIndex(c=>c.key===cards[0].key&&c.set.id===setId);
+    if(index>0)cards.unshift(...cards.splice(index,1));
+  }
   function recognize(text) {
+    const clues=setClues(text);
     const raw = text.toUpperCase().replace(/[∕／|\\]/g,'/').replace(/(\d) +\/ */g,'$1/');
     const fractions = [];
     const ocrNum = s => numberKey(s.replace(/O/g,'0').replace(/[IL]/g,'1'));
@@ -96,10 +125,14 @@ globalThis.Stack = (() => {
       const weak = weakPairs.has(c.digits+'/'+c.set.official);
       const num = fractions.some(f=>f.n===c.digits);
       const promo = promos.has(c.digits) || (['svp','mep'].includes(c.set.id) && promos.has(c.set.id+c.digits));
-      if (score<40 && !pair && !weak && !promo) continue;
+      const inSet=clues.codes.has(c.set.code);
+      const printed=inSet&&clues.ids.has(c.set.code+'-'+c.digits);
+      if (score<40 && !pair && !weak && !promo && !printed) continue;
       const truncated=score>=40 && fractions.some(f=>f.n.length===2 && c.digits.length===3 &&
         c.digits.endsWith(f.n) && f.total===c.set.official);
       score += pair ? 128 : promo ? 118 : weak ? 102 : truncated ? 87 : num ? 72 : 0;
+      if(printed)score+=155;
+      else if(inSet)score+=66;
       if (!pair && fractions.some(f=>f.total===c.set.official)) score+=15;
       ranked.push({card:c,score});
     }
@@ -193,6 +226,6 @@ globalThis.Stack = (() => {
       }
     });
   }
-  return {all,sets,series,byID,bySet,search,hasTitle,recognize,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted};
+  return {all,sets,series,byID,bySet,search,hasTitle,recognize,exactPrint,prioritizeSet,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted};
 })();
 
