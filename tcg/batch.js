@@ -175,9 +175,10 @@ globalThis.Batch=(()=>{
   }
   async function identify(item,image,sound=true) {
     try {
-      const {matches,checked,learned}=await Scanner.identify(image,()=>current(item));
+      const {matches,checked,learned,evidence}=await Scanner.identify(image,()=>current(item));
       if(!current(item))return;
       if(learned)notes.set(item,'Matched from your corrections');
+      else if(evidence)notes.set(item,evidence);
       resolved(item,matches,checked);
       if(sound&&item.id&&saved())ScanSound.play();
     } catch {resolved(item,[],false);}

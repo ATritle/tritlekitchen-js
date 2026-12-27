@@ -24,6 +24,48 @@ globalThis.Energy=(()=>{
     const vector=normalized(Float32Array.from(atob(data),c=>c.charCodeAt(0)));
     if(vector)refs.push({id,type,vector});
   }
+  // Compare the background separately. Several SVE and MEE printings
+  // use exactly the same central symbol with different surrounding artwork.
+  const designs=[];
+  function vector(gray){
+    const mid=[],outer=[];
+    for(let y=6;y<30;y++)for(let x=2;x<22;x++){
+      const v=gray[y*24+x];
+      if((x-11.5)**2+(y-17)**2<45)mid.push(v);
+      else outer.push(v);
+    }
+    const a=Printing.normalize(Float32Array.from(mid)),b=Printing.normalize(Float32Array.from(outer),3);
+    return a&&b?{a,b}:null;
+  }
+  for(const [id,art,central] of globalThis.EnergyPrints||[]){
+    const type=types.get(id),features=vector(Printing.decode(art));
+    const symbol=normalized(Printing.decode(central));
+    if(features&&type)designs.push({id,type,...features});
+    if(symbol&&type)refs.push({id,type,vector:symbol});
+  }
+  function artwork(p,w,h,type){
+    if(!designs.length)return null;
+    const gray=new Float32Array(24*34);
+    for(let y=6;y<30;y++)for(let x=2;x<22;x++){
+      let v=0;
+      for(let j=0;j<4;j++)for(let i=0;i<4;i++){
+        const a=4*(Math.floor((x+(i+.5)/4)*w/24)+w*Math.floor((y+(j+.5)/4)*h/34));
+        v+=.3*p[a]+.6*p[a+1]+.1*p[a+2];
+      }
+      gray[y*24+x]=v/16;
+    }
+    const q=vector(gray);
+    if(!q)return null;
+    const scored=new Map();
+    for(const ref of designs){
+      if(ref.type!==type)continue;
+      const score=.38*Printing.dot(q.a,ref.a)+.62*Printing.dot(q.b,ref.b);
+      if(score>(scored.get(ref.id)||0))scored.set(ref.id,score);
+    }
+    const [a,b]=[...scored].sort((a,b)=>b[1]-a[1]);
+    const gap=a?a[1]-(b?.[1]||0):0;
+    return a&&a[1]>.78?{id:a[0],score:a[1],gap}:null;
+  }
   function inspect(p,w,h){
     const scores=new Map();
     for(const [dx,dy,scale] of [[0,0,1],[0,-.018,1],[0,.018,1],[-.025,0,1],[.025,0,1],[0,0,.9],[0,0,1.1]]){
@@ -41,6 +83,8 @@ globalThis.Energy=(()=>{
     }
     const [best,other]=[...scores.values()].sort((a,b)=>b.score-a.score);
     if(!best||best.score<.80)return null;
+    best.art=artwork(p,w,h,best.type);
+    if(best.art?.score>.94&&best.score>.85)return best;
     // Some Grass and Fighting printings share almost the entire background.
     // Only break that specific tie when both the symbol and color agree.
     if(best.score>=.87&&other?.score>=.79&&
@@ -63,17 +107,39 @@ globalThis.Energy=(()=>{
     ctx.drawImage(img,0,0,100,140);
     return inspect(ctx.getImageData(0,0,100,140).data,100,140);
   }
-  function choices(symbol,hits,hint,text=''){
+  function choices(symbol,hits,hint,text='',footer=null,mark=null){
     const cards=candidates.get(symbol.type)||[];
-    // The recognized symbol supplies the type when a number-only Energy
-    // footer is legible. Older printings put the fraction on the right.
-    const exact=text?cards.filter(c=>Stack.exactPrint(c.name+'\n'+text,c)):[];
+    // Keep actual code/number pairs ahead of set preferences, personalized
+    // corrections and reused artwork. A symbol alone never confirms a copy.
+    const printed=text.toUpperCase().replace(/\b(SVE|MEE)\s*(?:EN)?\s*([0-9]{1,3})\b/g,'$1 EN $2');
+    const exact=printed?cards.filter(c=>Stack.exactPrint(c.name+'\n'+printed,c)):[];
+    const identified=cards.find(c=>c.id===footer?.id);
+    const design=symbol.art?.score>.89?cards.find(c=>c.id===symbol.art.id):null;
     const known=hits.filter(h=>types.get(h.card.id)===symbol.type).map(h=>h.card);
-    const selected=cards.filter(c=>c.set.id===hint);
+    const learned=hits[0]?.learned&&known[0]===hits[0].card?known[0]:null;
     const ref=Stack.byID.get(symbol.id);
-    const tied=hits.some(h=>h.card===ref&&h.score>=hits[0].score-.025);
-    const matches=[...new Set([...exact,...selected,tied&&symbol.score>.965&&ref,...known,ref,...cards].filter(Boolean))];
-    return {matches,checked:exact.length===1,energy:true,text};
+    const legacy=known[0]&&hits.some(h=>h.card===known[0]&&h.score>.72)?known[0]:null;
+    const sameSet=mark?cards.filter(c=>c.set.id===mark.id):[];
+    const supported=sameSet.find(c=>hits.some(h=>h.card===c&&h.score>=hits[0].score-.06)&&
+      (!legacy||legacy.set.series===c.set.series||c===ref));
+    const selected=cards.filter(c=>c.set.id===hint);
+    const strongArt=design&&(!legacy||(footer?.set===design.set.id&&symbol.art.score>.94));
+    const near=hits.some(h=>h.card===ref&&h.score>=hits[0].score-.025);
+    // A full-length collector fraction on a gold Energy can resemble a
+    // short Basic Energy number. Don't displace clear artwork on that alone.
+    const credible=identified&&(!legacy||identified===design||footer.number.score>.8&&footer.number.gap>.08);
+    const matches=[...new Set([...exact,credible&&identified,learned,supported,strongArt&&design,
+      ...selected,legacy,design,near&&symbol.score>.965&&ref,...known,ref,...cards].filter(Boolean))];
+    const first=matches[0];
+    const conflict=(identified&&exact.length&&exact[0]!==identified)||
+      (identified&&design&&symbol.art.gap>.04&&design!==identified)||(learned&&learned!==first);
+    const confirmed=exact.length===1||identified&&identified===first&&identified===design||learned===first;
+    const checked=!!(confirmed&&!conflict);
+    let evidence='';
+    if(identified&&identified===first)evidence='Read '+first.set.code+' '+first.num+(conflict?' · Check artwork':'');
+    else if(supported&&supported===first)evidence=first.set.name+' symbol detected';
+    else if(!checked)evidence='Check the set and collector number';
+    return {matches,checked,energy:true,learned:!!learned&&learned===first,text,evidence};
   }
   return {inspect,detect,choices,type:card=>types.get(card?.id)};
 })();

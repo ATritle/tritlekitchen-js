@@ -17,6 +17,11 @@ globalThis.Stack = (() => {
       const cid = id + '-' + (product||num);
       const image = product?'https://tcgplayer-cdn.tcgplayer.com/product/'+product+'_200w.jpg':catalog.spotlight[cid] ? 'art/' + cid + '.webp' : art === 0 ? '' : path + num;
       const card = {id:cid, name, num, set:group, image, key:compact(name), digits:numberKey(num.split('/')[0])};
+      const energyProduct=globalThis.EnergyProducts?.[cid];
+      if(energyProduct){
+        card.energyProduct=energyProduct;
+        card.image='https://tcgplayer-cdn.tcgplayer.com/product/'+energyProduct+'_400w.jpg';
+      }
       if(product){
         card.seasonal={product,finish};
         card.snapshot={variants:{[finish]:{title:finish==='normal'?'Normal':finish==='holofoil'?'Holofoil':'Unspecified',

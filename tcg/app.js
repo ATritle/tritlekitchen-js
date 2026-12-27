@@ -113,7 +113,7 @@ function heart(id,extra='') {
   return `<button data-do="heart" data-id="${esc(id)}" class="round heart ${extra} ${liked?'liked':''}" aria-pressed="${liked}" aria-label="${liked?'Remove from':'Add to'} wishlist">${icon('Heart',20,liked?'currentColor':'none')}</button>`;
 }
 function cardImage(c,large=false) {
-  const src=c.seasonal?c.image:c.image.startsWith('https:')?c.image+(large?'/high.webp':'/low.webp'):c.image;
+  const src=c.seasonal||c.energyProduct?c.image:c.image.startsWith('https:')?c.image+(large?'/high.webp':'/low.webp'):c.image;
   return `<span class="art"><span>${icon('Layers3',25)}${esc(c.name)}</span>${src?`<img alt="${esc(c.name)}" ${large?'':'loading="lazy"'} src="${esc(src)}">`:''}</span>`;
 }
 function setLogo(s){
@@ -123,6 +123,10 @@ function setLogo(s){
 }
 const dateFormat=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 function setDate(s){return s.releaseDate?dateFormat.format(new Date(s.releaseDate+'T00:00:00Z')):'';}
+function setTitle(s){
+  const symbol=globalThis.SetSymbols?.[s.id];
+  return `<span class="set-title">${symbol?`<img class="set-symbol" src="${symbol}" alt="${esc(s.name)} set symbol" width="25" height="25">`:''}<strong>${esc(s.name)}</strong></span>`;
+}
 function setMeta(s) {
   const code=s.code?'<b class="setcode">'+esc(s.code)+'</b>':'';
   const date=s.releaseDate?'<time datetime="'+esc(s.releaseDate)+'">'+esc(setDate(s))+'</time>':'';
@@ -131,7 +135,7 @@ function setMeta(s) {
 function number(c) {
   const digits=['me','sv','swsh'].includes(c.set.series)&&/^\d{3}$/.test(c.num)?3:1;
   const total=String(c.set.official).padStart(digits,'0');
-  return '#' + decodeURIComponent(c.num)+(c.set.official && !c.set.name.includes('Promo')?'/'+total:'');
+  return '#' + decodeURIComponent(c.num)+(c.set.official && !['sve','mee'].includes(c.set.id) && !c.set.name.includes('Promo')?'/'+total:'');
 }
 const priceFor=id=>state.prices[id]||seedPrices[id]||byID.get(id)?.snapshot;
 const quoteFor=(id,key)=>priceFor(id)?.variants[key||preferred(priceFor(id))];
@@ -162,7 +166,7 @@ function grid(cards,kind='',hearts=false) {
 function setRow(s,unique) {
   const n=s.cards.filter(c=>unique.has(c.id)).length;
   return `<button class="set" data-do="set" data-id="${s.id}">
-    ${setLogo(s)}<span class="set-info"><strong>${esc(s.name)}</strong>
+    ${setLogo(s)}<span class="set-info">${setTitle(s)}
     <small>${esc(Binder.era(s))}</small>${setMeta(s)}
     <span class="progress"><i style="width:${100*n/s.cards.length}%"></i></span></span>
     <span class="progress-count">${n} / ${s.cards.length}</span>${icon('ChevronRight',17)}</button>`;
@@ -209,7 +213,7 @@ function render() {
   if (route.page==='home') { $('#page').innerHTML=home(); return; }
   if (route.page==='set') {
     const s=bySet.get(route.id);
-    prefix=`<div class="sethero">${setLogo(s)}<div><small>${esc(Binder.era(s))}</small>${setMeta(s)}
+    prefix=`<div class="sethero">${setLogo(s)}<div>${setTitle(s)}<small>${esc(Binder.era(s))}</small>${setMeta(s)}
       ${bridge||s.series==='seasonal'?'':'<button class="link scan-set" data-do="scan-set" data-id="'+esc(s.id)+'">'+icon('ScanLine',17)+' Scan this set</button>'}</div>${Binder.checklist(s,state.entries)}</div>`+
       `<div class="segmented">${['All','Owned','Missing'].map(t=>`<button data-do="subset" data-id="${t}" class="${t===(route.subset||'All')?'on':''}">${t}</button>`).join('')}</div>`;
   }
@@ -294,7 +298,7 @@ function collection(q) {
     body+=section(esc(era));
     for(const set of g){
       const group=items.filter(e=>byID.get(e.id).set===set);
-      body+=`<button class="subgroup" data-do="set" data-id="${set.id}">${setLogo(set)}<span>${esc(set.name)}${setMeta(set)}</span>${icon('ChevronRight',16)}${Binder.checklist(set,state.entries)}</button>`+list(group);
+      body+=`<button class="subgroup" data-do="set" data-id="${set.id}">${setLogo(set)}<span>${setTitle(set)}${setMeta(set)}</span>${icon('ChevronRight',16)}${Binder.checklist(set,state.entries)}</button>`+list(group);
     }
   }
   return body;

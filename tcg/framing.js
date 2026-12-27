@@ -5,7 +5,7 @@ globalThis.Framing=(()=>{
   const presets={
     holder: {x:.409,y:.589,width:.317,height:.317},
     tray: {x:.409,y:.589,width:.354,height:.354},
-    search: {x:.409,y:.561,width:.48,height:.54},
+    search: {x:.409,y:.561,width:.58,height:.60},
     handheld:{x:.5,y:.5,width:.89,height:.89}
   };
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -181,78 +181,109 @@ globalThis.Framing=(()=>{
       return {uncertain:true};
     return {box:presets.holder,sample};
   }
-  // The live preview is fixed. Search a larger, low-resolution sensor crop
-  // for two opposing borders as the card descends through the guide.
+  // Fit the calibrated card as a rigid rectangle. Vote for its rotation and
+  // translation using pairs of long edges. No camera or preview zoom changes.
   function trackTray(rgba,w,h){
-    const {holder,search}=presets;
-    const gray=i=>(rgba[i]*3+rgba[i+1]*6+rgba[i+2])*.1;
-    function axis(size,stride,step,span,center,length,other,vertical,sides){
-      const ext=size*length,origin=size*center;
-      const start=origin-ext/2,end=origin+ext/2;
-      function lines(expected){
-        const list=[];
-        const lo=Math.max(3,Math.round(expected-ext*(vertical?.386:.185)));
-        const hi=Math.min(size-4,Math.round(expected+ext*(vertical?.225:.185)));
-        for(let k=lo;k<=hi;k++){
-          let total=0,count=0;
-          for(let n=0;n<28;n++){
-            const i=4*(k*stride+Math.round(span*(other+.34*(n/27-.5)))*step);
-            const d=gray(i-8*stride)-gray(i+8*stride);
-            if(Math.abs(d)>11){
-              total+=Math.max(-40,Math.min(40,d));
-              count++;
-            }
+    const {search,holder}=presets;
+    const cw=w*holder.width/search.width,ch=h*holder.height/search.height;
+    const ox=w*(.5+(holder.x-search.x)/search.width),oy=h*(.5+(holder.y-search.y)/search.height);
+    const gx=new Uint8Array(w*h),gy=new Uint8Array(w*h);
+    // Capped RGB contrast keeps a bright rim from drowning out a dim border.
+    for(let j=w+1;j<w*(h-1)-1;j++){
+      const i=j*4,d=w*4;
+      const x=Math.abs(rgba[i+4]-rgba[i-4])+Math.abs(rgba[i+5]-rgba[i-3])+Math.abs(rgba[i+6]-rgba[i-2]);
+      const y=Math.abs(rgba[i+d]-rgba[i-d])+Math.abs(rgba[i+1+d]-rgba[i+1-d])+Math.abs(rgba[i+2+d]-rgba[i+2-d]);
+      gx[j]=Math.min(90,x*1.45);gy[j]=Math.min(90,y*1.45);
+    }
+    const offsets=new Int32Array(38);
+    function axis(horizontal,c,s,center,along,radius,n){
+      const size=horizontal?ch:cw,span=horizontal?cw:ch;
+      const data=horizontal?gy:gx;
+      const ux=horizontal?-s:c,uy=horizontal?c:s;
+      const vx=horizontal?c:-s,vy=horizontal?s:c;
+      for(let i=0;i<n;i++){
+        const t=along+(i/(n-1)-.5)*span*(n>24?.86:.54);
+        offsets[i]=Math.round(t*vx)+Math.round(t*vy)*w;
+      }
+      const x=ox+ux*center+vx*along,y=oy+uy*center+vy*along;
+      const bias=horizontal?(y-oy)/ch:(x-ox)/cw;
+      // A tray lip and the top edge of a second card can both form a
+      // plausible pair with a line inside the card. Prefer the ends of
+      // the two detected side borders where the contrast actually stops.
+      function ends(pos){
+        let total=0;
+        for(const side of [-1,1]){
+          const u=along+side*cw*.5;
+          for(const end of [-1,1])for(const d of [4,9,15]){
+            const v=pos+end*ch*.5;
+            const px=ox+u*c-v*s,py=oy+u*s+v*c;
+            const du=4*c,dv=4*s;
+            const diff=t=>{
+              const x=px-t*s,y=py+t*c;
+              const i=4*(Math.floor(x-du)+Math.floor(y-dv)*w);
+              const j=4*(Math.floor(x+du)+Math.floor(y+dv)*w);
+              if(i<0||j<0||i+2>=rgba.length||j+2>=rgba.length)return 0;
+              return Math.min(120,Math.abs(rgba[i]-rgba[j])+Math.abs(rgba[i+1]-rgba[j+1])+Math.abs(rgba[i+2]-rgba[j+2]));
+            };
+            // In this top-loading tray, an exposed title belongs to the
+            // card behind. Its bottom edge is hidden by the front card.
+            total+=(end>0?1.65:.35)*(diff(-d*end)-diff(d*end));
           }
-          if(count>=17&&Math.abs(total)>255)list.push({k,strength:Math.abs(total)/28});
         }
-        return list;
+        return total/9;
       }
-      const near=lines(start),far=lines(end);
-      let best=0,pair=null;
-      for(const a of near)for(const b of far){
-        const scale=(b.k-a.k)/ext;
-        if(Math.abs(scale-1)>.12)continue;
-        const shift=((a.k+b.k)*.5-origin)/ext;
-        // The edge of the holder and the rules box can look like horizontal
-        // card borders. Prefer a pair whose endpoints meet both side edges.
-        const support=sides?sideSupport(sides,a.k,b.k):0;
-        const excess=sides?Math.abs(scale-sides.scale):0;
-        const score=a.strength+b.strength-205*Math.abs(scale-1)-18*Math.abs(shift)+support-300*excess;
-        if(score>best&&score>24){
-          best=score;
-          pair={scale,shift,lo:a.k,hi:b.k};
+      let best=0,at=center,weak=0;
+      const half=size*.5;
+      const start=Math.ceil(-radius),end=Math.floor(radius*(horizontal&&n<25?.67:1));
+      for(let delta=start;delta<=end;delta++){
+        const pos=center+delta;
+        const a=Math.floor(ox+ux*(pos-half))+w*Math.floor(oy+uy*(pos-half));
+        const b=Math.floor(ox+ux*(pos+half))+w*Math.floor(oy+uy*(pos+half));
+        let lo=0,hi=0;
+        for(let i=0;i<n;i++){
+          const k=offsets[i];
+          lo+=data[a+k]||0;
+          hi+=data[b+k]||0;
         }
+        const weakSide=Math.min(lo,hi)/n;
+        const support=horizontal&&weakSide>12?ends(pos):0;
+        const value=(horizontal?lo*.7+hi*1.3:lo+hi)/n+weakSide*.8-Math.abs(bias+delta/size)*36+support;
+        if(value>best){best=value;at=pos;weak=weakSide;}
       }
-      return pair;
+      return {at,score:best,weak};
     }
-    function sideSupport(sides,a,b){
-      let total=0;
-      for(const edge of [sides.lo,sides.hi]){
-        for(const d of [5,10,15]){
-          const contrast=y=>{
-            if(y<0||y>=h)return 0;
-            const k=4*(y*w+edge);
-            return Math.min(50,Math.abs(gray(k-20)-gray(k+20)));
-          };
-          total+=contrast(a+d)+contrast(b-d)-contrast(a-d)-contrast(b+d);
-        }
-      }
-      return total*.13;
+    let best;
+    function fit(deg,refine){
+      const angle=deg*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+      const x=axis(false,c,s,refine?.u||0,refine?.v||0,refine?5:cw*.23,refine?38:19);
+      const y=axis(true,c,s,refine?.v||0,x.at,refine?5:ch*.39,refine?38:19);
+      const score=x.score+y.score+Math.min(x.score,y.score)*.36-Math.abs(deg)*.6;
+      if(!best||score>best.score)best={score,deg,angle,c,s,u:x.at,v:y.at,weak:Math.min(x.weak,y.weak),pair:Math.min(x.score,y.score)};
     }
-    const cx=(holder.x-search.x)/search.width+.5,cy=(holder.y-search.y)/search.height+.5;
-    let y=axis(h,w,1,w,cy,holder.height/search.height,cx,true);
-    const x=axis(w,1,w,h,cx,holder.width/search.width,cy+(y?.shift||0)*holder.height/search.height,false);
-    if(x)y=axis(h,w,1,w,cy,holder.height/search.height,(x.lo+x.hi)/(2*w),true,x)||y;
-    if(!x&&!y)return holder;
-    const agree=x&&y&&Math.abs(x.scale-y.scale)<.055;
-    const scale=agree&&Math.abs((x.scale+y.scale)*.5-1)>.066?(x.scale+y.scale)*.5:1;
-    const dx=x&&Math.abs(x.shift)>.025?x.shift:0;
-    // A card underneath may expose a second title above the top edge.
-    // Anchor an over-tall pair to the bottom edge of the front card.
-    const shift=y&&x&&y.scale-x.scale>.028?y.shift+(y.scale-x.scale)/2:y?.shift;
-    const dy=Math.abs(shift)>.025?shift:0;
-    return {x:holder.x+dx*holder.width,y:holder.y+dy*holder.height,
-      width:holder.width*scale,height:holder.height*scale,tracked:!!agree,dx,dy};
+    for(let a=-12;a<=12;a+=1.5)fit(a);
+    if(best.score<158||best.pair<53)return holder;
+    const coarse=best;
+    best=null;
+    for(let i=-4;i<=4;i++)fit(coarse.deg+i*.375,coarse);
+    if(best.weak<13||best.pair<64||best.score<195)return holder;
+    const {u,v,c,s,angle}=best;
+    const dx=(u*c-v*s)/cw,dy=(u*s+v*c)/ch;
+    if(Math.abs(dx)>.225||dy<-.38||dy>.246)return holder;
+    return {...holder,x:holder.x+dx*holder.width,y:holder.y+dy*holder.height,
+      dx,dy,tracked:true,angle};
+  }
+  // Draw directly from the video pixels, including the corners of a tilted
+  // card. The samples, saved photo and footer reader all share this transform.
+  function drawTray(ctx,source,box){
+    const w=source.videoWidth||source.width,h=source.videoHeight||source.height;
+    const [x,y,cw,ch]=cropRect(w,h,box);
+    const {width,height}=ctx.canvas;
+    ctx.save();
+    ctx.translate(width/2,height/2);
+    ctx.scale(width/cw,height/ch);
+    ctx.rotate(-(box.angle||0));
+    ctx.drawImage(source,-x-cw/2,-y-ch/2,w,h);
+    ctx.restore();
   }
   // Recent lateral travel matters even at the instant a moving card
   // reverses direction. This guard is independent of vertical movement.
@@ -387,10 +418,11 @@ globalThis.Framing=(()=>{
   }
   class BatchTracker {
     constructor(){this.hold=new SteadyCard();this.reset();}
-    reset(){this.previous=null;this.previousEnergy=null;this.missing=0;this.hold.reset();}
+    reset(){this.previous=null;this.previousEnergy=null;this.previousPrint=null;this.missing=0;this.hold.reset();}
     captured(frame) {
       this.previous=frame?appearance(frame.sample):null;
       this.previousEnergy=frame?.energy?.type;
+      this.previousPrint=frame?.energy?.print||frame?.energy?.art?.id;
       this.missing=0;
       this.hold.reset();
     }
@@ -402,7 +434,8 @@ globalThis.Framing=(()=>{
       }
       this.missing=0;
       // Two different Basic Energy types can have identical grayscale layouts.
-      const switched=this.previousEnergy&&frame.energy&&this.previousEnergy!==frame.energy.type;
+      const switched=this.previousEnergy&&frame.energy&&(this.previousEnergy!==frame.energy.type||
+        (this.previousPrint&&frame.energy.print&&this.previousPrint!==frame.energy.print));
       if(this.previous&&!switched) {
         const a=appearance(frame.sample),b=this.previous;
         let dot=0,aa=0,bb=0;
@@ -419,6 +452,6 @@ globalThis.Framing=(()=>{
     }
     get waitingForSwap(){return !!this.previous && !this.hold.first;}
   }
-  return {W,H,presets,viewport,cropRect,zoom,detect,inspectHolder,trackTray,DropMatch,SideMotion,alignTray,SteadyCard,BatchTracker,LiveMatch};
+  return {W,H,presets,viewport,cropRect,zoom,detect,inspectHolder,trackTray,drawTray,DropMatch,SideMotion,alignTray,SteadyCard,BatchTracker,LiveMatch};
 })();
 

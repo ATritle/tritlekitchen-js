@@ -39,7 +39,7 @@ globalThis.Scanner = (() => {
     warm().catch(()=>{}); // Prepare the text fallback while the camera opens.
     // Use the same lens and field of view as the original holder calibration.
     const input=await navigator.mediaDevices.getUserMedia({video:{
-      facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}
+      facingMode:{ideal:'environment'},width:{ideal:3264},height:{ideal:2448},aspectRatio:{ideal:4/3}
     }});
     if(token!==generation) {input.getTracks().forEach(t=>t.stop());return;}
     stream=input;
@@ -57,7 +57,7 @@ globalThis.Scanner = (() => {
     let lastTime=-1,misses=0;
     const matcher=Visual.live(),vote=new Framing.LiveMatch(),drop=new Framing.DropMatch();
     const search=document.createElement('canvas');
-    search.width=240;search.height=377;
+    search.width=290;search.height=419;
     const searchCtx=search.getContext('2d',{willReadFrequently:true});
     const track=()=>{
       const rect=Framing.cropRect(element.videoWidth,element.videoHeight,Framing.presets.search);
@@ -94,8 +94,7 @@ globalThis.Scanner = (() => {
         const top=hits[0];
         // Two independent confident matches can tolerate one missing border.
         const proof=top?.learned||observed.box.tracked||(top?.combined??top?.score)>=.81;
-        const id=proof&&Visual.certain(hits)&&(!Energy.type(top.card)||top.learned)&&
-          (!observed.energy||Energy.type(top.card)===observed.energy.type)?top.card.id:null;
+        const id=proof&&Visual.certain(hits)&&!Energy.type(top.card)&&!observed.energy?top.card.id:null;
         const arriving=drop.vote(observed.box,id,at);
         const stable=vote.vote(hold,anchor,id,at,frames);
         if(!stable&&!arriving)return;
@@ -114,11 +113,7 @@ globalThis.Scanner = (() => {
       if(!anchor||lastProbe===anchor||verifying)return;
       const valid=()=>token===generation&&active.auto&&anchor===tracker.hold.first&&
         element.isConnected&&!document.hidden&&!element.paused&&(!active.batch||canCapture());
-      // When two stacked cards expose competing top edges, use the
-      // calibrated landing position for the settled card. The live matcher
-      // still follows clean moving cards on their way into the holder.
-      const box=active.current?.box;
-      const frame=grab(active.mode==='holder'&&Math.abs(box?.dy||0)>.026);
+      const frame=grab();
       if(!frame)return;
       lastProbe=anchor;
       verifying=true;
@@ -149,9 +144,8 @@ globalThis.Scanner = (() => {
       const w=sample.width,h=sample.height;
       const holder=active.mode==='holder';
       const tracked=holder?track():null;
-      const area=holder?Framing.cropRect(element.videoWidth,element.videoHeight,tracked)
-                       :Framing.viewport(element.videoWidth,element.videoHeight);
-      ctx.drawImage(element,...area,0,0,w,h);
+      if(holder)Framing.drawTray(ctx,element,tracked);
+      else ctx.drawImage(element,...Framing.viewport(element.videoWidth,element.videoHeight),0,0,w,h);
       const pixels=ctx.getImageData(0,0,w,h).data;
       const result=holder?Framing.inspectHolder(pixels,!!tracked.tracked):Framing.detect(pixels,'handheld');
       if(!result||result.uncertain)drop.reset();
@@ -186,11 +180,24 @@ globalThis.Scanner = (() => {
         status('steady');
         return;
       }
+      // Similar designs can look identical at the duplicate detector's
+      // resolution. Re-arm only if the printed ID confirms the change.
+      const energy=result?.energy;
+      if(holder&&active.auto&&tracker.previous&&energy?.type===tracker.previousEnergy&&
+         energy?.art?.score>.9&&tracker.previousPrint!==energy.art.id){
+        const footer=Printing.footer(sample,energy.type);
+        if(footer?.id===energy.art.id)energy.print=footer.id;
+      }
       if(active.auto && tracker.update(result,at,true)) {
         if(holder&&tracked.tracked&&result.energy&&tracker.hold.first.energy?.type===result.energy.type){
           const frame=grab();
           const symbol=frame&&Energy.detect(frame);
           if(symbol?.type===result.energy.type){
+            if(result.energy.print&&tracker.hold.first.energy?.print!==result.energy.print){
+              frame.width=frame.height=0;
+              tracker.hold.reset();
+              return;
+            }
             frame.energy=symbol;
             status('swap');
             onCapture(commit(frame));
@@ -224,24 +231,22 @@ globalThis.Scanner = (() => {
     }
     return canvas;
   }
-  function grab(atRest=false) {
-    if(!video?.videoWidth || !active) return null;
+  function grab() {
+    if(!video?.videoWidth||!active)return null;
     const canvas=document.createElement('canvas');
-    const w=video.videoWidth, h=video.videoHeight;
-    const {tray,holder}=Framing.presets;
-    const current=active.current?.box||holder;
-    const box=atRest?{...current,y:holder.y}:current;
-    const scale=box.width/holder.width;
-    const rect=active.mode==='holder'?{x:box.x,y:box.y,width:tray.width*scale,height:tray.height*scale}:active.box;
-    canvas.wideTray=active.mode==='holder';
-    const source=rect?Framing.cropRect(w,h,rect):Framing.viewport(w,h);
-    canvas.width=Math.round(source[2]);
-    canvas.height=Math.round(source[3]);
-    canvas.getContext('2d').drawImage(video,...source,0,0,canvas.width,canvas.height);
-    if(!canvas.wideTray)return canvas;
-    const card=aligned(canvas);
-    canvas.width=canvas.height=0;
-    return card;
+    const w=video.videoWidth,h=video.videoHeight;
+    if(active.mode==='holder'){
+      const box=active.current?.box||Framing.presets.holder;
+      const k=Math.max(1,Math.ceil(Framing.cropRect(w,h,box)[2]/63));
+      canvas.width=63*k;canvas.height=88*k;
+      canvas.wideTray=canvas.tight=true;
+      Framing.drawTray(canvas.getContext('2d',{willReadFrequently:true}),video,box);
+    }else{
+      const source=active.box?Framing.cropRect(w,h,active.box):Framing.viewport(w,h);
+      canvas.width=Math.round(source[2]);canvas.height=Math.round(source[3]);
+      canvas.getContext('2d').drawImage(video,...source,0,0,canvas.width,canvas.height);
+    }
+    return canvas;
   }
   function capture(){return commit(grab());}
   function commit(canvas){
@@ -279,14 +284,31 @@ globalThis.Scanner = (() => {
       }
       const hasNumber=()=>/\d{1,3}\s*\/\s*\d{2,3}/.test(lines.join(' '));
       if(input.energy){
-        // The symbol already identifies the type. Read just the printed
-        // collector code, so sparse Energy cards don't queue a dozen OCR jobs.
-        const ref=Stack.byID.get(input.energy.id);
-        const modern=['me','sv','swsh'].includes(ref?.set.series);
-        await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:modern?'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/ ':'0123456789/'});
-        if(modern)await region(.026,.925,.33,.055,0,1800);
-        else await region(.755,.922,.22,.052,0,2200);
-        return lines[0];
+        const ref=hits.find(h=>Energy.type(h.card)===input.energy.type)?.card||Stack.byID.get(input.energy.id);
+        const mark=input.printedSymbol;
+        const modern=input.footer||['me','sv'].includes(ref?.set.series);
+        const left=mark?mark.left:['sm','swsh'].includes(ref?.set.series);
+        await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789/'});
+        if(modern){
+          // The SVE/MEE box uses reversed lettering. Separate it from
+          // the three digits instead of treating both as one text line.
+          const anchor=input.footer?.anchor;
+          if(anchor){
+            await region((anchor.x+27)/400,(anchor.y+6)/560,22/400,12/560,0,3600);
+            const number=lines[0].trim();
+            if(input.footer.set&&/^\d{3}$/.test(number))return input.footer.set.toUpperCase()+' EN '+number;
+          }
+          await worker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/ '});
+          await region(.068,.919,.254,.058,0,2300);
+        }else{
+          if(left)await region(.114,.927,.156,.045,0,2500);
+          else await region(.739,.931,.156,.045,0,2500);
+          if(!hasNumber()){
+            if(left)await region(.104,.916,.182,.06,115,2300);
+            else await region(.718,.92,.2,.06,120,2300);
+          }
+        }
+        return lines.join('\n');
       }
       if(!(input instanceof Blob)) {
         // Read only the title and number bands on camera crops. Detailed
@@ -361,7 +383,7 @@ globalThis.Scanner = (() => {
     if(cached) return cached;
     const img=new Image();
     img.crossOrigin='anonymous';
-    img.src=card.image.startsWith('https:')?card.image+'/low.webp':card.image;
+    img.src=!card.energyProduct&&card.image.startsWith('https:')?card.image+'/low.webp':card.image;
     const job=img.decode().then(()=>signature(img)).catch(()=>null);
     if(prints.size>=256) prints.delete(prints.keys().next().value);
     prints.set(card.id,job);
@@ -431,10 +453,37 @@ globalThis.Scanner = (() => {
     }catch{return null;}
     finally{canvas.width=canvas.height=0;}
   }
+  function byArtwork(img,hits){
+    const first=hits[0],matches=Visual.choices(hits);
+    const mark=!['sv','me','base'].includes(first.card.set.series)&&Printing.symbol(img,first.card.set.id);
+    if(mark&&first.card.set.id!==mark.id&&!first.learned){
+      // A mark can break a near tie between the same artwork. Never let a
+      // tiny patch invent an unrelated card or override a learned correction.
+      const alt=hits.find(h=>h.card.set.id===mark.id&&h.card.key===first.card.key&&h.score>=first.score-.09);
+      if(alt){
+        const index=matches.indexOf(alt.card);
+        if(index>=0)matches.splice(index,1);
+        matches.unshift(alt.card);
+      }
+    }
+    const evidence=mark&&matches[0].set.id===mark.id?matches[0].set.name+' symbol detected':'';
+    return {matches,checked:matches[0]===first.card,learned:!!first.learned,evidence,clear:(first.combined??first.score)>=.81};
+  }
+  async function resolveEnergy(img,symbol,hits,hint,valid){
+    const footer=Printing.footer(img,symbol.type);
+    const mark=footer?null:Printing.symbol(img,hits[0]?.card.set.id);
+    const initial=Energy.choices(symbol,hits,hint,'',footer,mark);
+    if(initial.checked&&footer?.id===initial.matches[0]?.id)return initial;
+    img.energy=symbol;
+    img.footer=footer;
+    img.printedSymbol=mark;
+    const text=await read(img,valid,hits).catch(()=>'');
+    return Energy.choices(symbol,hits,hint,text,footer,mark);
+  }
   async function rankCard(input,valid,probe=false){
     if(verified.has(input)&&valid())return verified.get(input);
     const live=recognized.get(input);
-    if(live&&valid())return {matches:Visual.choices(live),checked:true,learned:!!live[0].learned};
+    if(live&&valid())return byArtwork(input,live);
     const photo=input instanceof Blob;
     const img=photo?await createImageBitmap(input):aligned(input);
     const empty={matches:[],checked:false};
@@ -447,21 +496,22 @@ globalThis.Scanner = (() => {
       let hits=normalShape?Visual.rank(img,tray):[];
       if(tray&&!input.tight&&!Visual.certain(hits))hits=await Visual.refine(tray,hits,valid);
       if(!valid())return empty;
-      const symbol=normalShape&&!hits[0]?.learned&&(input.energy||Energy.detect(img));
+      const symbol=normalShape&&(input.energy||Energy.detect(img));
       if(symbol){
         if(probe)return {...Energy.choices(symbol,hits,input.setHint),symbol,hits};
-        img.energy=symbol;
-        const text=await read(img,valid,[]).catch(()=>'');
-        return Energy.choices(symbol,hits,input.setHint,text);
+        return await resolveEnergy(img,symbol,hits,input.setHint,valid);
       }
       if(Visual.certain(hits)&&(!Energy.type(hits[0].card)||hits[0].learned))
-        return {matches:Visual.choices(hits),checked:true,learned:!!hits[0].learned,clear:(hits[0].combined??hits[0].score)>=.81};
+        return byArtwork(img,hits);
       // Avoid repeatedly running text recognition on texture or desk clutter.
       if(probe&&tray&&!hits.length&&!active?.current?.box?.tracked)return empty;
       const text=await read(photo?input:img,valid,hits).catch(()=>'');
       if(!valid())return empty;
       if(!hits.length&&normalShape&&Visual.ready)hits=Visual.rank(img,tray);
       let matches=Stack.recognize(text).slice(0,120);
+      const mark=normalShape&&Printing.symbol(img,hits[0]?.card.set.id);
+      const printed=Printing.fromMark([...matches,...hits.map(h=>h.card)],mark,text);
+      if(printed)return {matches:[...new Set([printed,...matches])],checked:true,printed:true,evidence:printed.set.name+' symbol and number detected'};
       const first=matches[0],winner=hits[0];
       const pair=first&&Stack.exactPrint(text,first);
       if(pair)return {matches,checked:true,printed:true};
@@ -503,10 +553,10 @@ globalThis.Scanner = (() => {
   }
   async function identify(input,valid=()=>true){
     const result=await rankCard(input,valid);
-    if(result.symbol)return Energy.choices(result.symbol,result.hits,input.setHint);
+    if(result.symbol)return resolveEnergy(input,result.symbol,result.hits,input.setHint,valid);
     const {matches,checked,text='',learned=false}=result;
-    if(!checked&&input.setHint)Stack.prioritizeSet(matches,input.setHint,text);
-    return {matches,checked,learned};
+    if(!checked&&input.setHint&&!result.energy&&!result.evidence)Stack.prioritizeSet(matches,input.setHint,text);
+    return {matches,checked,learned,evidence:result.evidence};
   }
   return {start,stop,capture,read,configure,comparePrintings,identify,aligned,lesson,fromThumbnail};
 })();

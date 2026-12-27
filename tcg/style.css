@@ -466,3 +466,9 @@ input::placeholder{color:#939fb9}
 .logo-seasonal b{font-size:22px;color:#ffd49b}
 .logo-seasonal{background:linear-gradient(145deg,#573f4e,#352641)}
 .logo-tk{background:linear-gradient(145deg,#234359,#203253)}
+
+.set-title{display:flex;align-items:center;gap:7px;min-width:0;text-align:left}
+.set-title strong{font-size:15px;line-height:1.2;overflow-wrap:anywhere}
+.set-symbol{flex:none;object-fit:contain;width:26px;height:26px;padding:3px;border-radius:7px;background:#f3f5ff}
+.sethero .set-title{margin-bottom:5px}
+@media(max-width:370px){.set-symbol{width:22px;height:22px;padding:2px}.set-title{gap:5px}}
