@@ -112,7 +112,7 @@ globalThis.Market=(()=>{
     const finish=stamp[Binder.kind({variant:key,title})];
     const hint=msg=>{el.innerHTML='<h3>Recent sales</h3><p class="note">'+msg+'</p>';};
     if(!product){
-      hint(ctx.loading?'Checking product…':'No linked TCGplayer product for this printing. Check completed listings on eBay.');
+      hint(ctx.loading?'Checking product…':'No linked TCGplayer product for this variant. Check completed listings on eBay.');
       return;
     }
     if(ctx.marketKey!==key){ctx.marketKey=key;ctx.onlyFinish=false;}

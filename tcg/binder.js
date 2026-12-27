@@ -27,6 +27,40 @@ globalThis.Binder=(()=>{
     keys.forEach((key,i)=>{if(mask&(1<<i))items[key]={title:names[i]};});
     return items;
   }
+  // Build from catalog finishes, market metadata and stored copies. Keep a
+  // previously saved variant editable even when a quote disappears.
+  function variants(id,q,existing=[]){
+    const items=options(id),quoted=q?.variants||{};
+    if(quoted.unlimited&&!quoted.normal)delete items.normal;
+    if(quoted['unlimited-holofoil']&&!quoted.holofoil)delete items.holofoil;
+    for(const [key,v] of Object.entries(quoted))if(key!=='unknown')items[key]=v;
+    if(!Object.keys(items).length)for(const key of keys)items[key]={title:Stack.label(key)};
+    for(const e of existing)if(!items[e.variant])items[e.variant]={title:e.title||Stack.label(e.variant)};
+    return items;
+  }
+  const maxQty=10000000;
+  // A zero is an edit instruction only. No empty rows are persisted or synced.
+  function applyVariants(entries,id,rows,adding=false){
+    const next=adding?entries.slice():entries.filter(e=>e.id!==id);
+    const grouped=new Map();
+    for(const {variant,title,condition,qty,added} of rows){
+      if(!Number.isSafeInteger(qty)||qty<0||qty>maxQty||!variant||!Stack.conditions.includes(condition))return null;
+      if(!qty)continue;
+      const key=Stack.keyOf({id,variant,condition});
+      const e=grouped.get(key)||{id,variant,title,condition,qty:0,added:added||Date.now()};
+      e.qty+=qty;
+      if(e.qty>maxQty)return null;
+      grouped.set(key,e);
+    }
+    if(!grouped.size&&(adding||!entries.some(e=>e.id===id)))return null;
+    if(!adding)return [...grouped.values(),...next];
+    let result=next;
+    for(const e of grouped.values()){
+      result=Stack.upsert(result,e);
+      if(result.find(row=>Stack.keyOf(row)===Stack.keyOf(e)).qty>maxQty)return null;
+    }
+    return result;
+  }
   function progress(set,entries){
     const have=new Map();
     for(const e of entries)if(e.qty>0)have.set(e.id,(have.get(e.id)||0)|kind(e));
@@ -41,8 +75,15 @@ globalThis.Binder=(()=>{
     return {cards,totalCards:set.cards.length,done,total};
   }
   function badges(entries){
-    const bits=entries.reduce((m,e)=>m|kind(e),0);
-    return letters.map((l,i)=>bits&(1<<i)?'<span class="foil foil-'+l+'" aria-label="'+names[i]+'" title="'+names[i]+'">'+l+(i?icon('Sparkles',12):'')+'</span>':'').join('');
+    const unique=new Map();
+    for(const e of entries)if(e.qty!==0)unique.set(e.variant,e);
+    return [...unique.values()].sort((a,b)=>kind(a)-kind(b)).map(e=>{
+      const index=[1,2,4].indexOf(kind(e)),letter=letters[index]||'?';
+      const title=String(e.title||names[index]||'Variant pending').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
+      const edition=/1st.edition/i.test(e.variant+' '+title)?'<sup>1st</sup>':'';
+      return '<span class="foil foil-'+letter+'" aria-label="'+title+'" title="'+title+'">'+letter+
+        (index>0?icon('Sparkles',12):'')+edition+'</span>';
+    }).join('');
   }
   function checklist(set,entries){
     const {cards,totalCards,done,total}=progress(set,entries);
@@ -55,5 +96,5 @@ globalThis.Binder=(()=>{
     }
     return '<span class="checklist">'+row('Cards owned',cards,totalCards,'unique-track')+row('Master set',done,total,'master-track')+'</span>';
   }
-  return {kind,options,progress,badges,checklist,era,order,eras,mask:id=>slots.get(id)||0};
+  return {kind,options,variants,applyVariants,maxQty,progress,badges,checklist,era,order,eras,mask:id=>slots.get(id)||0};
 })();

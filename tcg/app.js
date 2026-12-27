@@ -131,7 +131,7 @@ function setTitle(s){
 }
 function setMark(s){
   const symbol=globalThis.SetSymbols?.[s.id];
-  if(symbol)return `<img class="set-symbol" src="${symbol}" alt="${esc(s.name)} set symbol" width="28" height="28">`;
+  if(symbol)return `<img class="set-symbol${['bw1','2012bw','2021swsh'].includes(s.id)?' invert-mark':''}" src="${symbol}" alt="${esc(s.name)} set symbol" width="28" height="28">`;
   return s.code?'<b class="setcode">'+esc(s.code)+'</b>':'';
 }
 function setDateLabel(s){
@@ -325,13 +325,20 @@ function resolvePrinting(id) {
   for(const e of rows) {
     const resolved={...e,variant,title:q.variants[variant].title};
     state.entries=upsert(state.entries,resolved,keyOf(e));
-    if(overlay?.editing===keyOf(e)){
-      overlay.editing=keyOf(resolved);
-      if(overlay.variant==='auto'){overlay.variant=variant;overlay.title=resolved.title;}
-      const merged=state.entries.find(row=>keyOf(row)===overlay.editing);
-      if(merged&&merged.qty!==e.qty){
-        overlay.qty+=merged.qty-e.qty;
-        if($('#qty'))$('#qty').value=overlay.qty;
+    if(overlay?.id===id&&!overlay.adding){
+      // A delayed batch price can identify an "auto" copy mid-edit.
+      // Merge its draft quantity, including any user edits, just once.
+      const copies=overlay.copies;
+      const row=copies.find(t=>t.variant==='auto'&&t.added===e.added&&t.condition===e.condition)
+        ||copies.find(t=>t.variant==='auto'&&t.added===e.added);
+      if(row){
+        const target=copies.find(t=>t.variant===variant&&t.condition===row.condition);
+        if(target){
+          target.qty+=row.qty;
+          target.added=target.added||row.added;
+          copies.splice(copies.indexOf(row),1);
+        }else{row.variant=variant;row.title=resolved.title;}
+        if(overlay.variant==='auto')overlay.variant=variant;
       }
     }
   }
@@ -387,12 +394,31 @@ function renderKeepingScroll(){
   render();
   document.querySelectorAll('.strip').forEach((el,i)=>el.scrollLeft=strips[i]||0);
 }
+function syncVariants(ctx){
+  const q=priceFor(ctx.id);
+  const keep=ctx.copies.filter(e=>e.added||e.qty>0||ctx.dirty);
+  const choices=Binder.variants(ctx.id,q,keep);
+  const prior=ctx.copies;
+  ctx.copies=[];
+  for(const [variant,{title}] of Object.entries(choices)){
+    const copies=prior.filter(e=>e.variant===variant);
+    if(!copies.length)copies.push({variant,condition:conditions[0],qty:0});
+    for(const row of copies){
+      row.title=title;
+      ctx.copies.push(row);
+    }
+  }
+  if(!choices[ctx.variant])ctx.variant=choices[preferred(q)]?preferred(q):ctx.copies[0].variant;
+}
 function detail(id,editing) {
-  const existing=state.entries.filter(item=>item.id===id);
-  const editContext=['set','collection','home','wishlist'].includes(route.page);
-  const e=editing==='add'?null:existing.find(item=>keyOf(item)===editing)||(editContext?existing[0]:null);
-  const ctx=overlay={id,editing:e?keyOf(e):undefined,variant:e?.variant,condition:e?.condition||conditions[0],qty:e?.qty||1,
-    title:e?.title,added:e?.added,dirty:false};
+  const existing=state.entries.filter(e=>e.id===id);
+  const adding=route.page==='results';
+  const copies=adding?[]:existing.map(e=>({...e}));
+  const selected=copies.find(e=>keyOf(e)===editing)||copies[0];
+  const ctx=overlay={id,adding,copies,variant:selected?.variant,dirty:false};
+  syncVariants(ctx);
+  // A single scan adds a new copy. Browsing a set shows the actual counts.
+  if(adding)ctx.copies.find(e=>e.variant===ctx.variant).qty=1;
   showDetail();
   updateDetail(ctx);
 }
@@ -410,31 +436,23 @@ async function updateDetail(ctx) {
   }
 }
 function showDetail() {
-  const {id,editing,condition,qty}=overlay;
+  const {id}=overlay;
   const c=byID.get(id),list=c.set.cards,index=list.indexOf(c);
-  const existing=state.entries.filter(e=>e.id===id);
   const nav=(step,next)=>`<button class="round step-card ${step<0?'prev':'next'}" data-do="step-card" data-id="${step}" aria-label="${step<0?'Previous':'Next'} card" ${next?'':'disabled'}>${icon(step<0?'ChevronLeft':'ChevronRight',21)}</button>`;
-  const copies=existing.map(e=>`<button data-do="copy" data-id="${esc(keyOf(e))}" aria-pressed="${editing===keyOf(e)}">${Binder.badges([e])}<span>${esc(e.title||Stack.label(e.variant))} · ${esc(e.condition)} ×${e.qty}</span></button>`).join('');
   openSheet(`<div class="detail-head"><div class="bar">${round('close','Close','X')}${heart(id)}</div>
       ${nav(-1,list[index-1])}<button class="enlarge" aria-label="Enlarge card" data-do="zoom">${cardImage(c,true)}</button>${nav(1,list[index+1])}
       <span class="position">${index+1} of ${list.length}</span></div>
     <div class="detail-body"><h2>${esc(c.name)}</h2>
       <button class="link setlink" data-do="set" data-id="${c.set.id}">${esc(c.set.name)} · ${number(c)} ${icon('ChevronRight',15)}</button>${setMeta(c.set)}
-      <div class="ownership"><button data-do="owned-toggle" aria-label="${editing?'Mark this entry not owned':'Mark as owned'}" class="${editing?'is-owned':''}">${icon(editing?'CircleCheck':'Plus',17)}${editing?'Owned':'Mark owned'}</button>
-        <small>${owned(id)?copyCount(owned(id))+' owned':'Not owned'}</small>
-        ${existing.length&&editing?'<button class="link" data-do="copy" data-id="add">+ Printing</button>':''}</div>
-      ${existing.length>1||existing.length&&!editing?`<div class="copy-list">${copies}</div>`:''}
-      <div id="print-select"></div>
-      <div class="fields">
-        <label>Condition<select id="condition">${conditions.map(s=>`<option ${s===condition?'selected':''}>${s}</option>`).join('')}</select></label>
-        <div>Quantity<div class="stepper"><button data-do="minus" aria-label="Decrease quantity">${icon('Minus',17)}</button><input type="number" id="qty" min="1" max="10000000" inputmode="numeric" aria-label="Quantity" value="${qty}"><button data-do="plus" aria-label="Increase quantity">${icon('Plus',17)}</button></div></div>
-      </div>
+      <section class="variants" aria-labelledby="variant-heading">
+        <div class="variant-heading"><h3 id="variant-heading">Variants</h3><small id="variant-total" aria-live="polite"></small></div>
+        <div id="variant-list"></div>
+      </section>
       <div id="quote"></div>
       <div id="market"></div>
-      ${editing?'<button class="danger" data-do="remove">Remove this entry</button>':''}
-      <p class="note">TCGplayer market and listing prices in USD via ${c.seasonal?'TCGCSV · catalog snapshot':'TCGdex'}. The market quote covers the selected printing across conditions.</p>
+      <p class="note">TCGplayer market and listing prices in USD via ${c.seasonal?'TCGCSV · catalog snapshot':'TCGdex'}. The market quote covers the selected variant across conditions.</p>
     </div>
-    <div class="savebar">${primary('save',editing?'Save changes':'Add to collection',editing?'Check':'Plus')}</div>`,{kind:'detail'});
+    <div class="savebar">${primary('save','Save changes','Check')}</div>`,{kind:'detail'});
   paintPrice();
 }
 function printingOptions(q,key,title) {
@@ -445,44 +463,129 @@ function printingOptions(q,key,title) {
   if (!variants[key]) variants[key]={title:title||Stack.label(key)};
   return variants;
 }
+function conditionOptions(row){
+  const used=overlay.copies.filter(e=>e!==row&&e.variant===row.variant&&e.qty>0).map(e=>e.condition);
+  const options=conditions.map(s=>`<option ${s===row.condition?'selected':''} ${used.includes(s)?'disabled':''}>${s}</option>`).join('');
+  return row.qty>0&&used.length<conditions.length-1?options+'<option value="split">+ Add another condition</option>':options;
+}
+function variantRows(){
+  const {copies,variant}=overlay;
+  return copies.map((row,i)=>{
+    const {title,qty,condition}=row;
+    const symbol=Binder.badges([{variant:row.variant,title}]);
+    const label=esc(title);
+    return `<div class="variant-row" data-variant="${esc(row.variant)}" data-row="${i}">
+      <div class="variant-label">
+        <button class="variant-price" data-do="variant-price" data-id="${i}" aria-pressed="${variant===row.variant}" aria-label="Prices for ${label}">
+          ${symbol}<span>${label}</span></button>
+        <label class="variant-condition"><span>${esc(condition)}</span>${icon('ChevronDown',13)}
+          <select data-condition="${i}" aria-label="Condition for ${label}">${conditionOptions(row)}</select>
+        </label>
+      </div>
+      <div class="stepper">
+        <button data-do="minus" data-id="${i}" aria-label="Decrease ${label} quantity" ${qty===0?'disabled':''}>${icon('Minus',17)}</button>
+        <input type="number" data-qty="${i}" min="0" max="${Binder.maxQty}" step="1" inputmode="numeric" aria-label="${label} quantity" value="${Number.isFinite(qty)?qty:''}">
+        <button data-do="plus" data-id="${i}" aria-label="Increase ${label} quantity" ${qty===Binder.maxQty?'disabled':''}>${icon('Plus',17)}</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+function variantTotal(){
+  const {copies,adding,id}=overlay;
+  const total=copies.reduce((n,e)=>n+e.qty,0);
+  const valid=copies.every(e=>Number.isSafeInteger(e.qty)&&e.qty>=0&&e.qty<=Binder.maxQty);
+  const existing=!adding&&owned(id)>0;
+  const removing=existing&&total===0;
+  const button=sheet.querySelector('[data-do="save"]');
+  $('#variant-total').textContent=!valid?'Check quantity':adding?copyCount(total)+' to add':copyCount(total);
+  button.disabled=readOnly||!valid||(!existing&&!total);
+  button.classList.toggle('removing',removing);
+  button.innerHTML=removing?'Remove from collection':existing?icon('Check',21)+'Save changes':icon('Plus',21)+'Add to collection';
+  for(const el of sheet.querySelectorAll('.variant-row')){
+    const row=copies[el.dataset.row];
+    el.classList.toggle('collected',row.qty>0);
+    el.querySelector('[data-do=minus]').disabled=row.qty===0;
+    el.querySelector('[data-do=plus]').disabled=row.qty>=Binder.maxQty;
+  }
+}
+function selectVariant(i){
+  const row=overlay.copies[i];
+  if(row.variant===overlay.variant)return;
+  overlay.variant=row.variant;
+  sheet.querySelectorAll('.variant-price').forEach(btn=>btn.setAttribute('aria-pressed',overlay.copies[btn.dataset.id].variant===row.variant));
+  paintQuote();
+}
+function setQuantity(i,qty){
+  const row=overlay.copies[i];
+  const changed=(row.qty>0)!==(qty>0);
+  row.qty=qty;
+  overlay.dirty=true;
+  const el=sheet.querySelector('[data-row="'+i+'"]');
+  const input=el.querySelector('[data-qty]');
+  if(input.valueAsNumber!==qty&&Number.isFinite(qty))input.value=qty;
+  if(changed){
+    // Refresh condition choices without replacing the input under the keyboard.
+    for(const select of sheet.querySelectorAll('[data-condition]')){
+      const entry=overlay.copies[select.dataset.condition];
+      if(entry.variant===row.variant)select.innerHTML=conditionOptions(entry);
+    }
+  }
+  selectVariant(i);
+  variantTotal();
+}
+function setCondition(i,value){
+  const {copies}=overlay,row=copies[i];
+  selectVariant(i);
+  if(value==='split'){
+    const used=copies.filter(e=>e.variant===row.variant&&e.qty>0).map(e=>e.condition);
+    const condition=conditions.find(s=>!used.includes(s));
+    if(!condition)return;
+    const empty=copies.find(e=>e!==row&&e.variant===row.variant&&e.qty===0);
+    if(empty){empty.condition=condition;empty.qty=1;}
+    else copies.splice(+i+1,0,{variant:row.variant,title:row.title,qty:1,condition});
+  }else if(conditions.includes(value))row.condition=value;
+  overlay.dirty=true;
+  paintVariants();
+}
+function paintVariants(){
+  $('#variant-list').innerHTML=variantRows();
+  variantTotal();
+}
 function paintPrice(){
+  if(!$('#quote')||!overlay)return;
+  const focus=sheet.querySelector('[data-qty]:focus');
+  const row=focus&&overlay.copies[focus.dataset.qty];
+  syncVariants(overlay);
+  paintVariants();
+  if(row)sheet.querySelector('[data-qty="'+overlay.copies.indexOf(row)+'"]')?.focus({preventScroll:true});
+  paintQuote();
+}
+function paintQuote(){
   const target=$('#quote');
-  if (!target||!overlay) return;
-  const {id,loading,failed}=overlay, q=priceFor(id);
-  const available=Binder.options(id);
-  const key=overlay.variant||(q?preferred(q):Object.keys(available)[0])||'unknown';
-  const p=q?.variants[key];
-  const variants={...available,...printingOptions(q,key,overlay.title)};
-  $('#print-select').innerHTML=`<label>Printing ${q?.rarity?'<small>'+esc(q.rarity)+'</small>':''}
-    <select id="variant">${Object.entries(variants).map(([k,v])=>`<option value="${esc(k)}" ${k===key?'selected':''}>${esc(v.title)}</option>`).join('')}</select></label>`;
+  const {id,loading,failed,variant:key}=overlay,q=priceFor(id);
+  const p=q?.variants[key],title=overlay.copies.find(e=>e.variant===key).title;
   const date=p?.updated?new Date(p.updated).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):null;
-  const status=loading?'Checking prices…':failed?(date?'Saved price · '+date:'Price unavailable · Retry'):date?'Updated '+date:p?.market!=null?'Price date unavailable':'No quote for this printing';
+  const status=loading?'Checking prices…':failed?(date?'Saved price · '+date:'Price unavailable · Retry'):date?'Updated '+date:p?.market!=null?'Price date unavailable':'No quote for this variant';
   const link=p?.product?'https://www.tcgplayer.com/product/'+p.product:'https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q='+encodeURIComponent(byID.get(id).name+' '+byID.get(id).num);
-  target.innerHTML=`<div class="prices">
+  target.innerHTML=`<div class="variant-heading price-heading"><h3>Prices · ${esc(title)}</h3><small>${esc(q?.rarity)}</small></div><div class="prices">
     <div><small>Market</small><strong>${money(p?.market)}</strong></div><div><small>Low</small><strong>${money(p?.low)}</strong></div><div><small>Mid</small><strong>${money(p?.mid)}</strong></div>
     </div><button class="date" data-do="retry-price">${icon('RefreshCw',13)} ${esc(status)}</button>
     <div class="markets"><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">TCGplayer ${icon('ArrowUpRight',14)}</a>
-      <a href="${esc(Market.ebay(byID.get(id),variants[key]?.title))}" target="_blank" rel="noopener noreferrer">eBay <span id="ebay-value">Sold listings</span> ${icon('ArrowUpRight',14)}</a></div>`;
-  Market.mount(overlay,p?.product,key,variants[key]?.title);
-  const saveButton=sheet.querySelector('[data-do="save"]');
-  saveButton.disabled=readOnly||!validQty(overlay.qty)||!!(loading&&!q&&!overlay.variant&&!Object.keys(available).length);
+      <a href="${esc(Market.ebay(byID.get(id),title))}" target="_blank" rel="noopener noreferrer">eBay <span id="ebay-value">Sold listings</span> ${icon('ArrowUpRight',14)}</a></div>`;
+  Market.mount(overlay,p?.product,key,title);
 }
-function validQty(n){return Number.isSafeInteger(n)&&n>0&&n<=10000000;}
 function adjustCopy(id,delta){
   const entries=state.entries.filter(e=>e.id===id);
   if(entries.length!==1||readOnly)return;
   const row=entries[0],n=row.qty+delta;
-  if(n===0){detail(id,keyOf(row));requestRemoval();return;}
-  if(!validQty(n))return;
+  if(n===0){
+    detail(id,keyOf(row));
+    setQuantity(overlay.copies.findIndex(e=>e.variant===row.variant&&e.condition===row.condition),0);
+    return;
+  }
+  if(n<0||n>Binder.maxQty)return;
   row.qty=n;
   save();renderKeepingScroll();
-}
-function requestRemoval(){
-  const e=state.entries.find(v=>keyOf(v)===overlay.editing);
-  if(!e)return;
-  Market.stop();
-  openSheet(titlebar('Mark not owned?')+`<div class="options"><p>Remove ${copyCount(e.qty)} of ${esc(byID.get(e.id).name)} · ${esc(e.title||Stack.label(e.variant))} · ${esc(e.condition)}? Other printings and conditions stay in your collection.</p>
-      <button class="danger" data-do="confirm">Remove from collection</button><button data-do="cancel-remove">Cancel</button></div>`);
 }
 function stepCard(step){
   const c=byID.get(overlay?.id);
@@ -493,12 +596,11 @@ function stepCard(step){
 function leaveEntry(next){
   if(!overlay?.dirty||!sheet.classList.contains('detail'))return next();
   const ctx=overlay;
-  ctx.variant=$('#variant').value;
-  ctx.title=$('#variant').selectedOptions[0].text;
+  const canSave=!sheet.querySelector('[data-do="save"]').disabled;
   Market.stop();
   openSheet(titlebar('Unsaved changes')+`<div class="options">
     <p>Keep the edits to ${esc(byID.get(ctx.id).name)}?</p>
-    <button class="link" data-keep ${validQty(ctx.qty)&&!readOnly?'':'disabled'}>Save and continue</button>
+    <button class="link" data-keep ${canSave?'':'disabled'}>Save and continue</button>
     <button class="danger" data-discard>Discard changes</button>
     <button data-stay>Keep editing</button></div>`,{kind:'edit-prompt'});
   sheet.querySelector('[data-keep]').onclick=()=>{showDetail();if(saveEntry())next();};
@@ -506,15 +608,15 @@ function leaveEntry(next){
   sheet.querySelector('[data-stay]').onclick=showDetail;
 }
 function saveEntry() {
-  const {id,condition,qty,editing,added}=overlay;
-  const variant=$('#variant').value, title=$('#variant').selectedOptions[0].text;
-  const key=keyOf({id,condition,variant});
-  const other=state.entries.find(e=>keyOf(e)===key&&key!==editing);
-  if(readOnly||!validQty(qty)||!validQty(qty+(other?.qty||0)))return false;
+  const {id,copies,adding}=overlay;
+  if(readOnly||sheet.querySelector('[data-do="save"]').disabled)return false;
+  const entries=Binder.applyVariants(state.entries,id,copies,adding);
+  if(!entries){notify('Check the quantity for each variant.',true);return false;}
+  const editing=!adding&&owned(id)>0;
   if (!state.prices[id]&&(seedPrices[id]||byID.get(id).snapshot))state.prices[id]=priceFor(id);
-  state.entries=upsert(state.entries,{id,variant,title,condition,qty,added:added||Date.now()},editing);
+  state.entries=entries;
   save();
-  const example=route.page==='results'&&!editing&&route.example;
+  const example=adding&&route.example;
   let status='';
   if(example){
     if(route.ids[0]!==id&&HolderLearning.active){
@@ -524,7 +626,7 @@ function saveEntry() {
   }
   closeSheet();
   renderKeepingScroll();
-  notify(editing?'Collection updated':byID.get(id).name+' added to collection'+status);
+  notify(!owned(id)?'Removed from collection':editing?'Collection updated':byID.get(id).name+' added to collection'+status);
   if (bridge) bridge.postMessage({action:'success'}).catch(()=>{});
   return true;
 }
@@ -723,20 +825,20 @@ document.addEventListener('click',event=>{
     case 'more':route.limit=(route.limit||48)+96;renderContents();break;
     case 'card':detail(id,edit);break;
     case 'step-card':stepCard(+id);break;
-    case 'copy':{const cardId=overlay.id;leaveEntry(()=>detail(cardId,id));break;}
+    case 'variant-price':selectVariant(id);break;
     case 'copy-more':case 'copy-less':adjustCopy(id,action==='copy-more'?1:-1);break;
-    case 'owned-toggle':if(overlay.editing)requestRemoval();else if(!sheet.querySelector('[data-do=save]').disabled)saveEntry();break;
     case 'zoom':sheet.classList.toggle('expanded');break;
     case 'retry-price':if(!overlay.loading){overlay.retry=true;updateDetail(overlay);}break;
     case 'hide':state.hidden=!state.hidden;save();renderKeepingScroll();if(sheet.open)settings();break;
     case 'sort':showSort();break;
     case 'group':grouped=!grouped;showSort();renderContents();break;
     case 'order':sort=id;closeSheet();renderContents();break;
-    case 'plus':case 'minus':overlay.qty=Math.max(1,Math.min(10000000,(overlay.qty||0)+(action==='plus'?1:-1)));$('#qty').value=overlay.qty;overlay.dirty=true;sheet.querySelector('[data-do=save]').disabled=readOnly;break;
+    case 'plus':case 'minus':{
+      const n=overlay.copies[id].qty||0;
+      setQuantity(id,Math.max(0,Math.min(Binder.maxQty,n+(action==='plus'?1:-1))));
+      break;
+    }
     case 'save':saveEntry();break;
-    case 'remove':requestRemoval();break;
-    case 'cancel-remove':showDetail();break;
-    case 'confirm':if(readOnly)return;state.entries=state.entries.filter(e=>keyOf(e)!==overlay.editing);save();closeSheet();render();notify('Removed from collection');break;
     case 'refresh':closeSheet();refresh([...new Set([...state.entries.map(e=>e.id),...state.wishlist])]);break;
     case 'heart':{
       const had=state.wishlist.includes(id);
@@ -750,21 +852,17 @@ document.addEventListener('click',event=>{
   }
 });
 document.addEventListener('input',event=>{
-  if(event.target.id==='qty'&&overlay){
-    overlay.qty=event.target.valueAsNumber;overlay.dirty=true;
-    sheet.querySelector('[data-do=save]').disabled=readOnly||!validQty(overlay.qty);
-  }
+  if(event.target.matches('[data-qty]')&&overlay)setQuantity(event.target.dataset.qty,event.target.valueAsNumber);
   if(event.target.id==='query') {
     route.q=event.target.value; route.limit=48;renderContents();
   }
 });
 document.addEventListener('change',event=>{
   const el=event.target;
+  if(el.matches('[data-condition]')&&overlay)return setCondition(el.dataset.condition,el.value);
   switch(el.id) {
     case 'era':route.era=el.value;renderContents();break;
     case 'filter':filter=el.value;renderContents();break;
-    case 'variant':overlay.dirty=true;overlay.variant=el.value;overlay.title=el.selectedOptions[0].text;paintPrice();break;
-    case 'condition':overlay.dirty=true;overlay.condition=el.value;break;
     case 'upload':if(el.files[0]) {Scanner.stop();readCard('photo',el.files[0]);el.value='';}break;
   }
 });
@@ -779,7 +877,7 @@ function dismissDetail(){
 let swipe;
 sheet.addEventListener('touchstart',e=>{
   swipe=null;
-  if(!sheet.classList.contains('detail')||e.touches.length!==1||e.target.closest('.plot,select,input,.copy-list'))return;
+  if(!sheet.classList.contains('detail')||e.touches.length!==1||e.target.closest('.plot,select,input,.variants'))return;
   const t=e.touches[0];swipe={x:t.clientX,y:t.clientY,card:overlay};
 },{passive:true});
 sheet.addEventListener('touchcancel',()=>swipe=null);
