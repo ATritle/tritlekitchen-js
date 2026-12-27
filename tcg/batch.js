@@ -15,6 +15,17 @@ globalThis.Batch=(()=>{
   const qty=()=>items.reduce((n,e)=>n+e.qty,0);
   let batchID=null,saveError=false;
   const missingPhotos=new Set();
+  const deferredFeedback=new WeakMap();
+  function signal(item,guide){
+    if(!guide?.isConnected||!current(item)||saveError)return;
+    // A device short on local storage can finish identification before
+    // the photo has been written to IndexedDB. Signal once it is safe.
+    if(missingPhotos.has(item)){deferredFeedback.set(item,guide);return;}
+    if(item.id&&item.confirmed){
+      flashMatch(guide);
+      ScanSound.play();
+    }else flashScan(guide,false);
+  }
   function saved() {return !saveError&&!missingPhotos.size;}
   function saveStatus(){
     const el=$('#draft-state');
@@ -40,6 +51,11 @@ globalThis.Batch=(()=>{
     const done=()=>{
       missingPhotos.delete(item);
       saveStatus();
+      const guide=deferredFeedback.get(item);
+      if(guide){
+        deferredFeedback.delete(item);
+        signal(item,guide);
+      }
       if($('#viewfinder')&&current(item))controls();
     };
     if(!Drafts.stash(batchID,item,done))missingPhotos.add(item);
@@ -135,7 +151,7 @@ globalThis.Batch=(()=>{
     if(last) {
       const n=waiting();
       const finish=last.finishSource?(last.variant==='unknown'?'Check finish':last.title):'';
-      const info=last.id?[byID.get(last.id).name,finish].filter(Boolean).join(' · '):'Match needed';
+      const info=last.id?[byID.get(last.id).name,last.confirmed?finish:'Check match'].filter(Boolean).join(' · '):'Match needed';
       btn.innerHTML=`${last.thumb?`<img src="${last.thumb}" alt="">`:icon("Layers3")}<span>${count(items.length,'scan')}<small>${n?n+' processing':esc(info)}</small></span>
       <b>Review ${icon('ChevronRight',17)}</b>`;
     }
@@ -197,8 +213,8 @@ globalThis.Batch=(()=>{
     const item=create(preview(image),undefined,!!image.wideTray,image.setHint,!!image.tight,!!image.inspectFinish);
     return identify(item,image);
   }
-  async function identify(item,image,sound=true) {
-    const guide=sound&&$('#viewfinder .guide');
+  async function identify(item,image,live=true) {
+    const guide=live&&$('#viewfinder .guide');
     try {
       const {matches,checked,learned,evidence}=await Scanner.identify(image,()=>current(item));
       if(!current(item))return;
@@ -209,12 +225,9 @@ globalThis.Batch=(()=>{
         catch{item.finishEvidence=null;} // Still keep the identified card.
       }
       resolved(item,matches,checked);
-      if(sound&&item.id&&saved()){
-        ScanSound.play();
-        if(checked)flashMatch(guide);
-      }
     } catch {resolved(item,[],false);}
     finally {image.width=image.height=0;}
+    if(guide)signal(item,guide);
   }
   function nativeScan({token,thumb,text}) {
     const found=token&&items.find(i=>i.token===token);

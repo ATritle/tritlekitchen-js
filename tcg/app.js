@@ -767,18 +767,29 @@ async function exportCSV(){
 }
 // Keep confirmation local to the view that initiated the scan. This is
 // visual feedback only, independent of the sound switch or the next scan.
-function flashMatch(target){
+function flashScan(target,confirmed){
   if(!target?.isConnected||document.hidden)return;
   clearTimeout(target.flashTimer);
-  target.classList.add('scan-confirmed');
-  target.flashTimer=setTimeout(()=>target.classList.remove('scan-confirmed'),330);
+  const effect=confirmed?'scan-confirmed':'scan-review';
+  // Consecutive matches can arrive before the previous pulse has finished.
+  // Restart the animation only on a result, never during frame analysis.
+  if(target.classList.contains('scan-confirmed')||target.classList.contains('scan-review')){
+    target.classList.remove('scan-confirmed','scan-review');
+    void target.offsetWidth;
+  }
+  target.classList.add(effect);
+  target.flashTimer=setTimeout(()=>target.classList.remove(effect),confirmed?540:900);
 }
+function flashMatch(target){flashScan(target,true);}
 function scanStatus(status) {
   const view=$('#viewfinder');
   if(!view || !$('#scan-status'))return;
-  const found=status==='steady'||status==='swap';
+  const found=status!=='waiting'&&status!=='busy';
   view.classList.toggle('detected',found);
   const label=status==='busy'?(Batch.saved()?'Processing scans… leave the next card in place':'Review batch to retry autosave'):
+    status==='reading'?'Reading the card…':
+    status==='retry'?'Trying again · Hold still':
+    status==='adjust'?'Still checking · Shift the card slightly':
     status==='swap'?'Captured · Swap cards now':found?(state.autoScan===false?'Card detected':'Hold still while the card is identified'):
     (state.scanMode==='handheld'?'Fit the whole card inside the guide':'Place one card in the holder');
   if($('#scan-status').textContent!==label) $('#scan-status').textContent=label;
@@ -866,12 +877,13 @@ async function readCard(source,input) {
       ({matches,checked}=await Scanner.identify(input,()=>current===overlay));
       if(current!==overlay)return;
     }
-    if(matches.length)ScanSound.play();
+    if(matches.length&&(checked||bridge))ScanSound.play();
     if(route.page==='results') back();
     const pair=source==='capture'&&input?.wideTray?Scanner.lesson(input):null;
     const example=pair?{source:crypto.randomUUID(),pair}:null;
     navigate({page:'results',ids:matches.map(c=>c.id),example});
     if(checked&&matches.length)flashMatch($('#page'));
+    else if(matches.length&&!bridge)flashScan($('#page'),false);
     if (matches.length) refresh([matches[0].id],false);
   } catch {
     if (current!==overlay) return;

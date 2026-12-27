@@ -239,9 +239,21 @@ dialog::backdrop{background:#02040bd1;backdrop-filter:blur(3px)}
 #viewfinder.detected + #scan-status{color:#b8cbff}
 #page.scan-confirmed::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:99;
   border:5px solid #52ffa1;box-shadow:inset 0 0 22px #13ff8655}
+#page.scan-review::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:99;border:5px solid #ffd074}
+#viewfinder .guide{z-index:1;pointer-events:none}
 #viewfinder .guide.scan-confirmed{
   border-color:#52ffa1;background:#32f78d19;transition:none;
   box-shadow:0 0 0 3px #52ffa1,0 0 20px 3px #07ee8380,inset 0 0 14px #13ff8644}
+#viewfinder .guide.scan-review{border-color:#ffd074;box-shadow:0 0 0 3px #ffd074;transition:none}
+#viewfinder .guide:is(.scan-confirmed,.scan-review)::after{
+  content:"✓ Matched";position:absolute;left:50%;bottom:6%;transform:translateX(-50%);
+  padding:5px 11px;border-radius:16px;background:#52ffa1;color:#062f1c;
+  white-space:nowrap;font-size:13px;font-weight:750;line-height:18px}
+#viewfinder .guide.scan-review::after{content:"Check match";color:#402500;background:#ffd074}
+@keyframes match-pulse{from{opacity:.25}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+  #viewfinder .guide:is(.scan-confirmed,.scan-review){animation:match-pulse .12s ease-out}
+}
 @media(prefers-reduced-motion:reduce){
   #viewfinder .guide{transition:none}
   #page.scan-confirmed::after{box-shadow:none}

@@ -140,18 +140,24 @@ globalThis.Scanner = (() => {
     }
     // A stable picture is only permission to try identification. It must
     // never, by itself, add a photo to the batch or play the success sound.
-    let verifying=false,lastProbe=null;
+    // A failed read must not permanently block the same stationary card.
+    // Back off expensive text reads, but keep watching for a clear frame.
+    let probing=null,lastProbe=null,attempts=0,retryAt=0,nextLook=0;
+    const maxProbes=3;
     async function verify(){
       const anchor=tracker.hold.first;
-      if(!anchor||lastProbe===anchor||verifying)return;
+      if(!anchor||probing)return;
+      if(anchor!==lastProbe)attempts=0;
+      else if(attempts>=maxProbes||performance.now()<retryAt)return;
+      if(attempts&&active.mode==='holder'&&!active.current?.box?.tracked)return;
       const valid=()=>token===generation&&active.auto&&anchor===tracker.hold.first&&
         element.isConnected&&!document.hidden&&!element.paused&&(!active.batch||canCapture());
       let frame=grab();
       if(!frame)return;
-      const selected=!active.current?.energy&&recent.best?.hits.length&&recent.take(frame,recent.best.id,metrics());
+      const selected=!attempts&&!active.current?.energy&&recent.best?.hits.length&&recent.take(frame,recent.best.id,metrics());
       if(selected)frame=selected.frame;
-      lastProbe=anchor;
-      verifying=true;
+      probing=lastProbe=anchor;
+      attempts++;
       try{
         const match=await rankCard(frame,valid,true,selected?.hits,recent);
         if(!valid()||!match.matches.length)return;
@@ -162,8 +168,12 @@ globalThis.Scanner = (() => {
         onCapture(commit(frame));
       }catch{ /* A manual capture remains available if recognition fails. */ }
       finally{
-        if(!verified.has(frame))frame.width=frame.height=0;
-        verifying=false;
+        if(!verified.has(frame)){
+          frame.width=frame.height=0;
+          retryAt=performance.now()+(attempts===1?400:1000);
+          nextLook=0;
+        }
+        probing=null;
       }
     }
     function resetHold(){
@@ -258,9 +268,16 @@ globalThis.Scanner = (() => {
         }
         verify();
       }
-      const candidate=result&&(!active.auto||(!holder||tracked.tracked)&&lastProbe!==tracker.hold.first);
-      status(active.auto && tracker.waitingForSwap?'swap':candidate?'steady':'waiting');
-      if(holder&&active.auto&&result&&lastProbe!==tracker.hold.first)matchLive(at);
+      const anchor=tracker.hold.first;
+      const pending=anchor&&probing===anchor;
+      const retrying=anchor&&lastProbe===anchor&&!pending;
+      const candidate=result&&(!active.auto||!holder||tracked.tracked);
+      status(active.auto&&tracker.waitingForSwap?'swap':pending?'reading':
+        retrying?(attempts>=maxProbes?'adjust':'retry'):candidate?'steady':'waiting');
+      if(holder&&active.auto&&result&&anchor&&!pending&&(!retrying||at>=nextLook)){
+        if(retrying)nextLook=at+(attempts>=maxProbes?175:100);
+        matchLive(at);
+      }
     }
     function tick(){
       if(token!==generation)return;
