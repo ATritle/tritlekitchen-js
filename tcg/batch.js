@@ -349,7 +349,7 @@ globalThis.Batch=(()=>{
       return;
     } finally {busy=false;sheet.inert=false;}
     filter='all';
-    tabTo('collection');
+    navigate({page:'collection',tab:'sets'},true);
     notify(count(total,'card')+' added to collection');
     if(bridge)bridge.postMessage({action:'success'}).catch(()=>{});
   }

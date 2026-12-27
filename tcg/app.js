@@ -199,26 +199,29 @@ function summary() {
 }
 function home() {
   const recent=[...new Set(sorted(state.entries,state.prices,'recent').map(e=>e.id))].slice(0,9);
-  return Batch.resumeButton()+summary()+(recent.length?section('Recently added','tab-collection')+grid(recent.map(id=>byID.get(id)),'strip'):'')+
+  return Batch.resumeButton()+summary()+(recent.length?section('Recently added','owned-cards')+grid(recent.map(id=>byID.get(id)),'strip'):'')+
     section('Card spotlight','spotlight')+grid(spotlight.slice(0,8).map(id=>byID.get(id)),'strip',true)+
     section('Popular sets','tab-sets')+setList(featuredSets.map(id=>bySet.get(id)))+
     '<p class="credits">TCGplayer market prices in USD via TCGdex</p>';
 }
-const navItems=[['home','House','Home'],['collection','Layers3','Collection'],['scan','ScanLine','Scan'],['sets','LibraryBig','Sets'],['wishlist','Heart','Wishlist']];
+const navItems=[['home','House','Home'],['binders','Album','My Binders'],['scan','ScanLine','Scan'],['sets','LibraryBig','Sets'],['wishlist','Heart','Wishlist']];
 function render() {
   $('#tabs').innerHTML=navItems.map(([key,symbol,name])=>`<button class="${key===route.tab?'selected ':''}${key}" data-do="${key==='scan'?'scan':'tab-'+key}" ${key===route.tab?'aria-current="page"':''}><span>${icon(symbol,key==='scan'?28:23)}</span>${name}</button>`).join('');
-  const titles={collection:'Collection',wishlist:'Wishlist',sets:'Browse sets',set:bySet.get(route.id)?.name,
+  const titles={binders:'My Binders',collection:'Owned cards',wishlist:'Wishlist',sets:'Browse sets',set:bySet.get(route.id)?.name,
     search:'Find a card',spotlight:'Card spotlight',results:'Scan results'};
   $('#header').innerHTML=`<div class="top">
     ${historyStack.length?round('back','Back','ChevronLeft'):''}
     ${route.page==='home'?'<h1 class="brand"><img src="icon.png" alt="">A&amp;A Card Vault</h1>':`<h1>${esc(titles[route.page])}</h1>`}
     ${route.page==='collection'||route.page==='wishlist'?round('refresh','Refresh prices','RefreshCw',updating?'rotating':''):''}
     ${route.page==='home'?round('find','Search cards','Search'):''}
+    ${route.page==='binders'?MyBinders.header():''}
     ${route.page!=='search'?round('settings','Settings','Settings'):''}
     </div>`;
   const searchBox=(placeholder='Search cards, numbers or sets')=>`<label class="search">${icon('Search',20)}<input id="query" type="search" autocomplete="off" autocapitalize="off" placeholder="${placeholder}" aria-label="${placeholder}" value="${esc(route.q)}"></label>`;
   let prefix='';
   if (route.page==='home') { $('#page').innerHTML=home(); return; }
+  if (route.page==='binders') { $('#page').innerHTML=MyBinders.view(); return; }
+  if (route.page==='sets') prefix=`<button data-do="owned-cards" class="owned-link">${icon('Layers3',19)} Owned cards <small>${totals(state.entries,state.prices).qty.toLocaleString('en-US')}</small>${icon('ChevronRight',17)}</button>`;
   if (route.page==='set') {
     const s=bySet.get(route.id);
     prefix=`<div class="sethero">${setLogo(s)}<div>${setTitle(s)}<small>${esc(Binder.era(s))}</small><span class="set-meta">${setDateLabel(s)}</span>
@@ -897,7 +900,9 @@ document.addEventListener('click',event=>{
   if (!b) return;
   const {do:action,id,edit}=b.dataset;
   if (action.startsWith('tab-')) return tabTo(action.slice(4));
+  if (action.startsWith('binder-')) return MyBinders.action(action,id);
   switch(action) {
+    case 'owned-cards':filter='all';navigate({page:'collection',tab:'sets'});break;
     case 'back':back();break;
     case 'close':dismissDetail();break;
     case 'settings':settings();break;

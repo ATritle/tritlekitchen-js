@@ -124,7 +124,7 @@ globalThis.Account=(()=>{
     }));
     return {entries:state.entries,wishlist:state.wishlist,hidden:!!state.hidden,
       scanMode:state.scanMode||'holder',autoScan:state.autoScan!==false,batchScan:state.batchScan!==false,
-      lastBatch:state.lastBatch||null,draft:rows.length?{id:saved.id,items:rows}:null};
+      lastBatch:state.lastBatch||null,draft:rows.length?{id:saved.id,items:rows}:null,binders:state.binders};
   }
   function changed() {
     if(!ready||closed)return;
@@ -164,6 +164,10 @@ globalThis.Account=(()=>{
   function parseData(raw){
     if(!raw)return null;
     const data=JSON.parse(raw);
+    if(data.binders!==undefined&&(!Array.isArray(data.binders)||data.binders.some(b=>
+      !b||typeof b.id!=='string'||typeof b.name!=='string'||!Array.isArray(b.pages)||!b.pages.length||
+      b.pages.some(page=>!Array.isArray(page)||page.length!==9||page.some(id=>id!==null&&typeof id!=='string')))))
+      throw Error('Unable to read these binders. The saved copy has been kept.');
     if(!Array.isArray(data.entries)||!Array.isArray(data.wishlist)||data.entries.some(e=>!byID.has(e.id))||
        data.wishlist.some(id=>!byID.has(id)))throw Error('Unable to read this collection. The saved copy has been kept.');
     return data;
@@ -208,7 +212,7 @@ globalThis.Account=(()=>{
       const localCount=cache.entries.reduce((n,e)=>n+e.qty,0);
       const remoteCount=auth.value.entries.reduce((n,e)=>n+e.qty,0);
       useServer=await decision('Choose a saved version',
-        `This device has unsynced changes and the account has newer edits. The version you choose will replace the other collection, wishlist and batch.<br><br>Account · ${count(remoteCount,'card')} · ${count(auth.value.draft?.items.length||0,'scan')}<br>This device · ${count(localCount,'card')} · ${count(draft?.items.length||0,'scan')}`,
+        `This device has unsynced changes and the account has newer edits. The version you choose will replace the other collection, binders, wishlist and batch.<br><br>Account · ${count(remoteCount,'card')} · ${count(auth.value.binders?.length||0,'binder')} · ${count(auth.value.draft?.items.length||0,'scan')}<br>This device · ${count(localCount,'card')} · ${count(cache.binders?.length||0,'binder')} · ${count(draft?.items.length||0,'scan')}`,
         'Use account version','Use this device’s version');
     }
     let value=cache||{entries:[],prices:{},wishlist:[],hidden:false};
