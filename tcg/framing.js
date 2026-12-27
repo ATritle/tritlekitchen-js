@@ -254,6 +254,18 @@ globalThis.Framing=(()=>{
     }
     return values.map(v=>v-mean/values.length);
   }
+  // A vote belongs to one uninterrupted hold. A changed crop, uncertain
+  // match or lost frame starts the evidence for this card over again.
+  class LiveMatch {
+    vote(hold,anchor,id,at,frameNumber){
+      if(!anchor||anchor!==hold.first)return false;
+      const agree=!!id&&anchor===this.anchor&&id===this.id&&at>this.at&&at-this.at<=220;
+      this.anchor=anchor;
+      this.id=id;
+      this.at=at;
+      return agree&&hold.fixed&&frameNumber>=3&&at-hold.since>=115;
+    }
+  }
   class BatchTracker {
     constructor(){this.hold=new SteadyCard();this.reset();}
     reset(){this.previous=null;this.missing=0;this.hold.reset();}
@@ -284,6 +296,6 @@ globalThis.Framing=(()=>{
     }
     get waitingForSwap(){return !!this.previous && !this.hold.first;}
   }
-  return {W,H,presets,viewport,cropRect,zoom,detect,inspectHolder,alignTray,SteadyCard,BatchTracker};
+  return {W,H,presets,viewport,cropRect,zoom,detect,inspectHolder,alignTray,SteadyCard,BatchTracker,LiveMatch};
 })();
 

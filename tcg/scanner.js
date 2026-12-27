@@ -2,9 +2,12 @@
 // Browser companion only. The iPhone target uses Vision directly and never loads Tesseract.
 globalThis.Scanner = (() => {
   let stream, video, generation=0, ready, timer, active;
+  const recognized=new WeakMap();
   function stop() {
     generation++;
     clearInterval(timer);
+    if(active?.frameHandle!=null)video?.cancelVideoFrameCallback?.(active.frameHandle);
+    active?.matcher.close();
     stream?.getTracks().forEach(t=>t.stop());
     if(video) video.srcObject=null;
     stream=null;
@@ -50,16 +53,51 @@ globalThis.Scanner = (() => {
     sample.width=Framing.W; sample.height=Framing.H;
     const ctx=sample.getContext('2d',{willReadFrequently:true});
     let lastTime=-1,misses=0;
-    active={tracker,status};
+    const matcher=Visual.live(),vote=new Framing.LiveMatch();
+    active={tracker,status,matcher};
     configure(mode,auto,batch);
+    // The playback clock can advance even if the camera is repeating its
+    // last frame. Where available, count only frames presented by the video.
+    let presented=0;
+    function presentedFrame(){
+      if(token!==generation)return;
+      presented++;
+      active.frameHandle=element.requestVideoFrameCallback(presentedFrame);
+    }
+    if(typeof element.requestVideoFrameCallback==='function')
+      active.frameHandle=element.requestVideoFrameCallback(presentedFrame);
+    // Sample while the card settles, without advancing the batch or saving
+    // speculative frames. A slow worker skips frames instead of queuing them.
+    function matchLive(at){
+      const hold=tracker.hold,anchor=hold.first,frames=hold.frames;
+      if(!anchor||!matcher.available)return;
+      const frame=grab();
+      if(!frame)return;
+      const img=aligned(frame);
+      const job=matcher.query(img);
+      if(img!==frame)img.width=img.height=0;
+      if(!job){frame.width=frame.height=0;return;}
+      job.then(hits=>{
+        if(token!==generation||anchor!==hold.first||!element.isConnected||document.hidden||
+          element.paused||!active.auto||performance.now()-at>180||(active.batch&&!canCapture()))return;
+        const id=Visual.certain(hits)?hits[0].card.id:null;
+        if(!vote.vote(hold,anchor,id,at,frames))return;
+        recognized.set(frame,hits);
+        status('swap');
+        onCapture(commit(frame));
+      }).finally(()=>{
+        if(!recognized.has(frame))frame.width=frame.height=0;
+      });
+    }
     function check(){
       if(token!==generation || !element.isConnected) return;
       if(document.hidden || element.paused || element.readyState<2 || !element.videoWidth){
         tracker.hold.reset();
         return;
       }
-      if(lastTime===element.currentTime) return;
-      lastTime=element.currentTime;
+      const sampleTime=active.frameHandle==null?element.currentTime:presented;
+      if(lastTime===sampleTime) return;
+      lastTime=sampleTime;
       const w=sample.width,h=sample.height;
       const holder=active.mode==='holder';
       const area=holder?Framing.cropRect(element.videoWidth,element.videoHeight,Framing.presets.holder)
@@ -89,12 +127,16 @@ globalThis.Scanner = (() => {
         status('busy');
         return;
       }
-      if(active.auto && tracker.update(result,performance.now())) {
+      const at=performance.now();
+      if(active.auto && tracker.update(result,at)) {
         status('swap');
         onCapture(capture());
-      } else status(active.auto && tracker.waitingForSwap?'swap':result?'steady':'waiting');
+        return;
+      }
+      status(active.auto && tracker.waitingForSwap?'swap':result?'steady':'waiting');
+      if(holder&&active.auto&&result)matchLive(at);
     }
-    timer=setInterval(check,80);
+    timer=setInterval(check,60);
     check();
   }
   function crop(image,x,y,width,height,threshold,resolution=width<.2?2500:1800) {
@@ -114,7 +156,7 @@ globalThis.Scanner = (() => {
     }
     return canvas;
   }
-  function capture() {
+  function grab() {
     if(!video?.videoWidth || !active) return null;
     const canvas=document.createElement('canvas');
     const w=video.videoWidth, h=video.videoHeight;
@@ -124,6 +166,11 @@ globalThis.Scanner = (() => {
     canvas.width=Math.round(source[2]);
     canvas.height=Math.round(source[3]);
     canvas.getContext('2d').drawImage(video,...source,0,0,canvas.width,canvas.height);
+    return canvas;
+  }
+  function capture(){return commit(grab());}
+  function commit(canvas){
+    if(!canvas)return null;
     if(active.batch) active.tracker.captured(active.current);
     else stop();
     return canvas;
@@ -269,6 +316,8 @@ globalThis.Scanner = (() => {
     return crop(image,x/w,y/h,width/w,height/h,0,w);
   }
   async function rankCard(input,valid){
+    const live=recognized.get(input);
+    if(live&&valid())return {matches:Visual.choices(live),checked:true};
     const photo=input instanceof Blob;
     const img=photo?await createImageBitmap(input):aligned(input);
     const empty={matches:[],checked:false};

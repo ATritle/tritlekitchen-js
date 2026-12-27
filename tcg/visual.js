@@ -4,7 +4,7 @@
 // doesn't bias ranking toward dark cards. No camera pixels leave this page.
 globalThis.Visual=(()=>{
   const size=220;
-  let vectors,loading;
+  let vectors,loading,rankFeatures;
   const cards=[],covered=new Set();
   function normalize(a,start,end,weight){
     let mean=0,sum=0;
@@ -37,7 +37,8 @@ globalThis.Visual=(()=>{
       if(i%1600===1599)await new Promise(resolve=>setTimeout(resolve,0));
     }
     globalThis.artIndex=null;
-    vectors=data;
+    vectors=data.subarray(0,cards.length*size);
+    rankFeatures=CardMatcher.create(vectors,globalThis.CardModel);
   }
   function warm(){
     return loading??=new Promise((resolve,reject)=>{
@@ -73,22 +74,55 @@ globalThis.Visual=(()=>{
     balance(a);
     return a;
   }
-  function rank(image){
-    if(!vectors)return [];
-    const target=sample(image),top=[];
-    for(let i=0,k=0;i<cards.length;i++,k+=size){
-      let score=0;
-      for(let j=0;j<size;j++)score+=vectors[k+j]*target[j];
-      if(score<.48||(top.length>=10&&score<=top[9].score))continue;
-      let index=top.length;
-      while(index>0&&score>top[index-1].score)index--;
-      top.splice(index,0,{card:cards[i],score});
-      if(top.length>10)top.pop();
-    }
-    return top;
+  function hits(rows){
+    if(!rows?.length||rows[0].score<.48)return [];
+    return rows.map(row=>({...row,card:cards[row.i]}));
   }
-  function certain(hits){
-    return !!hits[0]&&hits[0].score>=.89&&hits[0].score-(hits[1]?.score||0)>=.085;
+  function rank(image){
+    return vectors?hits(rankFeatures(sample(image))):[];
+  }
+  function certain(rows){
+    return CardMatcher.certain(rows,globalThis.CardModel);
+  }
+  // One worker per open viewfinder. Photos and restored drafts can still be
+  // recognized independently. A worker failure falls back to the local ranker.
+  function live(){
+    let worker,pending,timeout,closed=false;
+    function finish(rows){
+      clearTimeout(timeout);
+      const resolve=pending;
+      pending=null;
+      resolve?.(hits(rows));
+    }
+    function dispose(){
+      worker?.terminate();
+      worker=null;
+      finish([]);
+    }
+    warm().then(()=>{
+      if(!vectors||closed||typeof Worker==='undefined')return;
+      try{
+        worker=new Worker('matcher.js?v=fast1');
+        worker.onmessage=e=>finish(e.data);
+        worker.onerror=e=>{e.preventDefault();dispose();};
+        worker.postMessage({vectors,params:globalThis.CardModel});
+      }catch{dispose();}
+    });
+    return {
+      query(image){
+        if(closed||pending||!vectors)return null;
+        const target=sample(image);
+        if(!worker)return Promise.resolve(hits(rankFeatures(target)));
+        return new Promise(resolve=>{
+          pending=resolve;
+          timeout=setTimeout(dispose,1200);
+          try{worker.postMessage({target},[target.buffer]);}
+          catch{dispose();}
+        });
+      },
+      get available(){return !closed&&!pending&&!!vectors;},
+      close(){closed=true;dispose();}
+    };
   }
   // A strong title plus a distinctive illustration can resolve reflections
   // without reading tiny numbers. A near-tied reprint still needs its number.
@@ -116,5 +150,5 @@ globalThis.Visual=(()=>{
     return [...new Set([best,...hits.slice(1).filter(x=>x.score>.7).map(x=>x.card),
       ...Stack.all.filter(c=>c.key===best.key),...hits.map(x=>x.card)])].slice(0,120);
   }
-  return {warm,rank,certain,titleMatch,choices,has:id=>covered.has(id),get ready(){return !!vectors;}};
+  return {warm,live,rank,certain,titleMatch,choices,has:id=>covered.has(id),get ready(){return !!vectors;}};
 })();

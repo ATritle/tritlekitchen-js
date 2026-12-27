@@ -1,0 +1,80 @@
+'use strict';
+// Common inference path for the camera worker and individual photos.
+// The catalog lookup stays cheap. Only the shortlist passes through the network.
+globalThis.CardMatcher=(()=>{
+  const width=220,limit=48;
+  function decode(params){
+    if(!params||params.width!==80)return null;
+    const bytes=Uint8Array.from(atob(params.weights),ch=>ch.charCodeAt(0));
+    if(bytes.length!==params.width*width*4)return null;
+    return new Float32Array(bytes.buffer);
+  }
+  function create(vectors,params){
+    const weights=decode(params),memo=new Map();
+    function embedding(x,start){
+      const out=new Float32Array(params.width);
+      let norm=0,k=0;
+      for(let i=0;i<out.length;i++){
+        let v=0;
+        for(let j=0;j<width;j++)v+=x[start+j]*weights[k++];
+        const h=Math.tanh(v);
+        out[i]=h;
+        norm+=h*h;
+      }
+      const scale=1/Math.max(1e-6,Math.sqrt(norm));
+      for(let j=0;j<out.length;j++)out[j]*=scale;
+      return out;
+    }
+    function cached(i){
+      if(memo.has(i))return memo.get(i);
+      const value=embedding(vectors,i*width);
+      if(memo.size>=512)memo.delete(memo.keys().next().value);
+      memo.set(i,value);
+      return value;
+    }
+    function rank(target){
+      const top=[];
+      for(let i=0,k=0;k<vectors.length;i++,k+=width){
+        let score=0;
+        for(let j=0;j<width;j++)score+=vectors[k+j]*target[j];
+        if(top.length>=limit&&score<=top[limit-1].score)continue;
+        let pos=top.length;
+        while(pos>0&&score>top[pos-1].score)pos--;
+        top.splice(pos,0,{i,score});
+        if(top.length>limit)top.pop();
+      }
+      if(weights){
+        const q=embedding(target,0);
+        for(const hit of top){
+          const ref=cached(hit.i);
+          let similarity=0;
+          for(let j=0;j<q.length;j++)similarity+=q[j]*ref[j];
+          hit.similarity=similarity;
+          hit.combined=(1-params.weight)*hit.score+params.weight*similarity;
+        }
+        top.sort((a,b)=>b.combined-a.combined);
+      }
+      // Retain the true runner-up for the ambiguity check even on weak frames.
+      return top.slice(0,10);
+    }
+    return rank;
+  }
+  function certain(hits,params){
+    const best=hits[0],next=hits[1];
+    if(!best)return false;
+    if(!params||best.combined===undefined)
+      return best.score>=.89&&best.score-(next?.score||0)>=.085;
+    return best.score>=.57&&best.similarity>=.65&&best.combined>=params.minimum&&
+      best.combined-(next?.combined||0)>=params.margin;
+  }
+  return {create,certain};
+})();
+
+// Only one request is in flight. Do not build a backlog of stale video frames.
+if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
+  let rank;
+  self.onmessage=({data})=>{
+    if(data.vectors)rank=CardMatcher.create(data.vectors,data.params);
+    else self.postMessage(rank(data.target));
+  };
+}
