@@ -116,21 +116,29 @@ function cardImage(c,large=false) {
   const src=c.seasonal||c.energyProduct?c.image:c.image.startsWith('https:')?c.image+(large?'/high.webp':'/low.webp'):c.image;
   return `<span class="art"><span>${icon('Layers3',25)}${esc(c.name)}</span>${src?`<img alt="${esc(c.name)}" ${large?'':'loading="lazy"'} src="${esc(src)}">`:''}</span>`;
 }
+// Keep catalog abbreviations searchable even when the physical card uses a symbol.
+function displayCode(s){return globalThis.SetSymbols?.[s.id]?'':s.code||'';}
+function setLabel(s){return displayCode(s)||s.name;}
 function setLogo(s){
   const src=globalThis.SetLogos?.[s.id]||(s.logo.startsWith('art/')?s.logo:'');
-  const code=s.code||(s.series==='seasonal'?'’'+s.releaseDate.slice(2,4):'')||s.name.split(/\s+/).map(x=>x[0]).join('').slice(0,5).toUpperCase();
-  return `<span class="logo logo-${s.series}"><b>${esc(code)}</b>${src?`<img loading="lazy" alt="" src="${esc(src)}">`:''}</span>`;
+  const fallback=s.series==='seasonal'?'’'+esc(s.releaseDate.slice(2,4)):icon('Layers3',22);
+  return `<span class="logo logo-${s.series}"><b>${fallback}</b>${src?`<img loading="lazy" alt="" src="${esc(src)}">`:''}</span>`;
 }
 const dateFormat=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 function setDate(s){return s.releaseDate?dateFormat.format(new Date(s.releaseDate+'T00:00:00Z')):'';}
 function setTitle(s){
+  return `<span class="set-title"><strong>${esc(s.name)}</strong></span>`;
+}
+function setMark(s){
   const symbol=globalThis.SetSymbols?.[s.id];
-  return `<span class="set-title">${symbol?`<img class="set-symbol" src="${symbol}" alt="${esc(s.name)} set symbol" width="25" height="25">`:''}<strong>${esc(s.name)}</strong></span>`;
+  if(symbol)return `<img class="set-symbol" src="${symbol}" alt="${esc(s.name)} set symbol" width="28" height="28">`;
+  return s.code?'<b class="setcode">'+esc(s.code)+'</b>':'';
+}
+function setDateLabel(s){
+  return s.releaseDate?'<time datetime="'+esc(s.releaseDate)+'">'+esc(setDate(s))+'</time>':'';
 }
 function setMeta(s) {
-  const code=s.code?'<b class="setcode">'+esc(s.code)+'</b>':'';
-  const date=s.releaseDate?'<time datetime="'+esc(s.releaseDate)+'">'+esc(setDate(s))+'</time>':'';
-  return '<span class="set-meta">'+code+date+'</span>';
+  return '<span class="set-meta">'+setMark(s)+setDateLabel(s)+'</span>';
 }
 function number(c) {
   const digits=['me','sv','swsh'].includes(c.set.series)&&/^\d{3}$/.test(c.num)?3:1;
@@ -153,7 +161,7 @@ function tile(c,e,showHeart=false) {
       <span class="cover">${cardImage(c)}${qty?badge(String(qty),'owned')+'<span class="finishes">'+Binder.badges(held)+'</span>':''}</span>
       <span class="cardinfo"><strong>${esc(c.name)}</strong>
       ${!e&&route.page!=='set'?'<small>'+esc(c.set.name)+'</small>':''}
-      <small class="print-ref">${c.set.code?esc(c.set.code)+' ':''}${esc(number(c))}</small>
+      <small class="print-ref">${displayCode(c.set)?esc(c.set.code)+' ':''}${esc(number(c))}</small>
       ${e?front?`<small>${count(held.length,'entry','entries')} · ${copyCount(qty)}</small>`:`<small>${esc(variant)}</small><small>${esc(e.condition)}</small>`:''}
       ${front&&e?`<b class="unit">${held.every(v=>quoteFor(v.id,v.variant)?.market!=null)?money(totals(held,state.prices).value)+' total':'—'}</b>`:p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(e?.variant)}">${money(p?.market)}</b>`:''}</span>
       ${e&&!front&&e.qty>1?`<span class="subtotal">${money(p?.market==null?null:p.market*e.qty)}<small>${copyCount(e.qty)}</small></span>`:''}
@@ -167,9 +175,9 @@ function setRow(s,unique) {
   const n=s.cards.filter(c=>unique.has(c.id)).length;
   return `<button class="set" data-do="set" data-id="${s.id}">
     ${setLogo(s)}<span class="set-info">${setTitle(s)}
-    <small>${esc(Binder.era(s))}</small>${setMeta(s)}
+    <small>${esc(Binder.era(s))}</small><span class="set-meta">${setDateLabel(s)}</span>
     <span class="progress"><i style="width:${100*n/s.cards.length}%"></i></span></span>
-    <span class="progress-count">${n} / ${s.cards.length}</span>${icon('ChevronRight',17)}</button>`;
+    <span class="set-count">${setMark(s)}<span class="progress-count">${n} / ${s.cards.length}</span></span>${icon('ChevronRight',17)}</button>`;
 }
 function setList(groups) {
   const unique=new Set(state.entries.map(e=>e.id));
@@ -213,8 +221,8 @@ function render() {
   if (route.page==='home') { $('#page').innerHTML=home(); return; }
   if (route.page==='set') {
     const s=bySet.get(route.id);
-    prefix=`<div class="sethero">${setLogo(s)}<div>${setTitle(s)}<small>${esc(Binder.era(s))}</small>${setMeta(s)}
-      ${bridge||s.series==='seasonal'?'':'<button class="link scan-set" data-do="scan-set" data-id="'+esc(s.id)+'">'+icon('ScanLine',17)+' Scan this set</button>'}</div>${Binder.checklist(s,state.entries)}</div>`+
+    prefix=`<div class="sethero">${setLogo(s)}<div>${setTitle(s)}<small>${esc(Binder.era(s))}</small><span class="set-meta">${setDateLabel(s)}</span>
+      ${bridge||s.series==='seasonal'?'':'<button class="link scan-set" data-do="scan-set" data-id="'+esc(s.id)+'">'+icon('ScanLine',17)+' Scan this set</button>'}</div>${setMark(s)}${Binder.checklist(s,state.entries)}</div>`+
       `<div class="segmented">${['All','Owned','Missing'].map(t=>`<button data-do="subset" data-id="${t}" class="${t===(route.subset||'All')?'on':''}">${t}</button>`).join('')}</div>`;
   }
   if (route.page==='collection') {
@@ -283,8 +291,8 @@ function collection(q) {
   const found=new Set(search(q,entries.map(e=>byID.get(e.id))));
   const items=sorted(entries.filter(e=>found.has(byID.get(e.id))),state.prices,sort);
   let body=`<div class="row controls"><button class="chip" data-do="sort">${icon('ArrowUpDown',16)}${sortOptions[sort]}</button>
-    <label class="chip">${icon('ListFilter',17)}${filter==='all'?'All sets':esc(bySet.get(filter).code||bySet.get(filter).name)}
-    <select id="filter" aria-label="Filter by set"><option value="all">All sets</option>${groups.map(s=>`<option value="${s.id}" ${filter===s.id?'selected':''}>${esc([s.code,s.name,setDate(s)].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>${layoutButton()}</div>`;
+    <label class="chip">${icon('ListFilter',17)}<span>${filter==='all'?'All sets':esc(setLabel(bySet.get(filter)))}</span>
+    <select id="filter" aria-label="Filter by set"><option value="all">All sets</option>${groups.map(s=>`<option value="${s.id}" ${filter===s.id?'selected':''}>${esc([displayCode(s),s.name,setDate(s)].filter(Boolean).join(' · '))}</option>`).join('')}</select></label>${layoutButton()}</div>`;
   if (!items.length) return body+empty('No matches','Try a different search or set.','Search');
   const list=entries=>{
     const cards=new Map();
@@ -298,7 +306,7 @@ function collection(q) {
     body+=section(esc(era));
     for(const set of g){
       const group=items.filter(e=>byID.get(e.id).set===set);
-      body+=`<button class="subgroup" data-do="set" data-id="${set.id}">${setLogo(set)}<span>${setTitle(set)}${setMeta(set)}</span>${icon('ChevronRight',16)}${Binder.checklist(set,state.entries)}</button>`+list(group);
+      body+=`<button class="subgroup" data-do="set" data-id="${set.id}">${setLogo(set)}<span>${setTitle(set)}<span class="set-meta">${setDateLabel(set)}</span></span><span class="group-mark">${setMark(set)}${icon('ChevronRight',16)}</span>${Binder.checklist(set,state.entries)}</button>`+list(group);
     }
   }
   return body;
@@ -536,7 +544,7 @@ function showLearning(error=''){
     <button class="danger" data-do="learn-clear">Clear all examples</button>
     ${rows.map(({id,source})=>{
       const c=byID.get(id);
-      return `<button data-do="learn-forget" data-id="${esc(source)}"><span>${esc(c.name)}<br><small>${esc(c.set.code||c.set.name)} · ${esc(number(c))}</small></span><span class="link">Forget</span></button>`;
+      return `<button data-do="learn-forget" data-id="${esc(source)}"><span>${esc(c.name)}<br><small>${esc(setLabel(c.set))} · ${esc(number(c))}</small></span><span class="link">Forget</span></button>`;
     }).join('')}`:'<p>Corrections from this device will appear here.</p>'}
     <button data-do="settings" class="link">Back to Settings</button>
   </div>`);
@@ -607,7 +615,7 @@ function scan(resume=false,preferredSet=resume?scanHint:null) {
   closeSheet();
   if (bridge) { readCard('camera');return; }
   const target=bySet.get(scanHint);
-  const header=target?`<div class="bar"><button class="link clear-hint" data-do="clear-hint" aria-label="Stop preferring ${esc(target.name)}">Prefer ${esc(target.code||target.name)} ${icon('X',17)}</button>${round('close','Close','X')}</div>`:titlebar('Scan cards');
+  const header=target?`<div class="bar"><button class="link clear-hint" data-do="clear-hint" aria-label="Stop preferring ${esc(target.name)}">Prefer ${esc(setLabel(target))} ${icon('X',17)}</button>${round('close','Close','X')}</div>`:titlebar('Scan cards');
   openSheet(header+`<div class="scanbody">
     <div class="segmented" aria-label="Camera framing">
       <button data-do="mode" data-id="holder">Fixed · 2.55×</button>

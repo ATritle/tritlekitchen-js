@@ -201,7 +201,7 @@ globalThis.Batch=(()=>{
     const {key,id,thumb,pending,condition,qty}=item;
     const c=byID.get(id),q=priceFor(id),k=variantOf(item);
     const p=q?.variants[k],variants=printingOptions(q,k,k==='auto'?'Auto':item.title);
-    const meta=c?esc([c.set.code,number(c),c.set.name].filter(Boolean).join(' · ')):pending?'You can keep scanning':'Search by name or number';
+    const meta=c?esc([displayCode(c.set),number(c),c.set.name].filter(Boolean).join(' · ')):pending?'You can keep scanning':'Search by name or number';
     const action=pending?'':`data-do="batch-match" data-id="${key}"`;
     return `<article class="batch-row" id="scan-${key}" data-key="${key}">
       <div class="row"><button ${action} class="batch-match" ${pending?'disabled':''}>

@@ -282,7 +282,7 @@ globalThis.Scanner = (() => {
         try { lines.push((await worker.recognize(piece)).data.text); }
         finally {piece.width=piece.height=0;}
       }
-      const hasNumber=()=>/\d{1,3}\s*\/\s*\d{2,3}/.test(lines.join(' '));
+      const hasNumber=()=>/\d{1,3}\s*\/\s*(?:TG|GG|SV|RC)?\d{2,3}/i.test(lines.join(' '));
       if(input.energy){
         const ref=hits.find(h=>Energy.type(h.card)===input.energy.type)?.card||Stack.byID.get(input.energy.id);
         const mark=input.printedSymbol;
@@ -315,6 +315,16 @@ globalThis.Scanner = (() => {
         // artwork and the attacks are expensive and tend to add noise.
         await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:''});
         await region(.18,.03,.45,.055,70);
+        const mark=input.printedSymbol;
+        // A shared logo needs its prefix (TG, GG, SV or a promo number).
+        // Read the appropriate corner before accepting the artwork title.
+        if(mark?.ids.length>1){
+          await worker.setParameters({tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/ '});
+          if(mark.left)await region(.11,.925,.20,.05,0,2500);
+          else await region(.733,.935,.18,.05,0,2500);
+          await worker.setParameters({tessedit_char_whitelist:''});
+          if(hasNumber()||/\b(SWSH|SM|XY|BW|HGSS|DP)\s*\d/i.test(lines[1]))return lines.join('\n');
+        }
         if(Visual.titleMatch(hits,lines[0]))return lines[0];
         if(!Stack.hasTitle(lines[0])) await region(.17,.023,.54,.071,100);
         if(!lines.some(Stack.hasTitle)) {
@@ -455,8 +465,13 @@ globalThis.Scanner = (() => {
   }
   function byArtwork(img,hits){
     const first=hits[0],matches=Visual.choices(hits);
-    const mark=!['sv','me','base'].includes(first.card.set.series)&&Printing.symbol(img,first.card.set.id);
-    if(mark&&first.card.set.id!==mark.id&&!first.learned){
+    const mark=!['sv','me'].includes(first.card.set.series)&&Printing.symbol(img,first.card.set.id,true);
+    if(mark&&!mark.ids.includes(first.card.set.id)&&!first.learned){
+      const reprint=Printing.byTitle(mark,'',[first.card]);
+      if(reprint)return {matches:[reprint,...matches.filter(c=>c!==reprint)],checked:false,plausible:true,
+        evidence:reprint.set.name+' symbol · Check printing'};
+    }
+    if(mark?.id&&first.card.set.id!==mark.id&&!first.learned){
       // A mark can break a near tie between the same artwork. Never let a
       // tiny patch invent an unrelated card or override a learned correction.
       const alt=hits.find(h=>h.card.set.id===mark.id&&h.card.key===first.card.key&&h.score>=first.score-.09);
@@ -471,7 +486,7 @@ globalThis.Scanner = (() => {
   }
   async function resolveEnergy(img,symbol,hits,hint,valid){
     const footer=Printing.footer(img,symbol.type);
-    const mark=footer?null:Printing.symbol(img,hits[0]?.card.set.id);
+    const mark=footer?null:Printing.symbol(img,hits[0]?.card.set.id,false,Energy.setsFor(symbol.type));
     const initial=Energy.choices(symbol,hits,hint,'',footer,mark);
     if(initial.checked&&footer?.id===initial.matches[0]?.id)return initial;
     img.energy=symbol;
@@ -505,17 +520,22 @@ globalThis.Scanner = (() => {
         return byArtwork(img,hits);
       // Avoid repeatedly running text recognition on texture or desk clutter.
       if(probe&&tray&&!hits.length&&!active?.current?.box?.tracked)return empty;
+      const mark=normalShape&&Printing.symbol(img,hits[0]?.card.set.id);
+      if(!photo)img.printedSymbol=mark;
       const text=await read(photo?input:img,valid,hits).catch(()=>'');
       if(!valid())return empty;
       if(!hits.length&&normalShape&&Visual.ready)hits=Visual.rank(img,tray);
       let matches=Stack.recognize(text).slice(0,120);
-      const mark=normalShape&&Printing.symbol(img,hits[0]?.card.set.id);
       const printed=Printing.fromMark([...matches,...hits.map(h=>h.card)],mark,text);
       if(printed)return {matches:[...new Set([printed,...matches])],checked:true,printed:true,evidence:printed.set.name+' symbol and number detected'};
       const first=matches[0],winner=hits[0];
       const pair=first&&Stack.exactPrint(text,first);
       if(pair)return {matches,checked:true,printed:true};
       const titled=Visual.titleMatch(hits,text);
+      const related=[...matches.slice(0,4),...hits.filter(h=>h.score>=.62&&h.score>=hits[0].score-.04).map(h=>h.card)];
+      const suggestion=Printing.byTitle(mark,text,related);
+      if(suggestion&&suggestion!==titled?.card)return {matches:[...new Set([suggestion,...matches,...hits.map(h=>h.card)])].slice(0,120),
+        checked:false,plausible:true,evidence:suggestion.set.name+' symbol and title · Check number',text};
       if(titled&&!/\d\s*\/\s*\d/.test(text)){
         matches=[...new Set([titled.card,...matches,...Visual.choices(hits)])].slice(0,120);
         return {matches,checked:true};

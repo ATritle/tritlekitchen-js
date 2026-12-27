@@ -141,5 +141,9 @@ globalThis.Energy=(()=>{
     else if(!checked)evidence='Check the set and collector number';
     return {matches,checked,energy:true,learned:!!learned&&learned===first,text,evidence};
   }
-  return {inspect,detect,choices,type:card=>types.get(card?.id)};
+  function setsFor(type){
+    const cards=candidates.get(type);
+    return cards?.length?new Set(cards.map(c=>c.set.id)):null;
+  }
+  return {inspect,detect,choices,setsFor,type:card=>types.get(card?.id)};
 })();

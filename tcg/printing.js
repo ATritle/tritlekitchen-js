@@ -58,16 +58,37 @@ globalThis.Printing=(()=>{
     }
     return normalize(out,.0001);
   }
+  // A cheap coarse check skips most of the 14 x 14 comparisons. Keep
+  // the full resolution for similar marks such as the numbered POP discs.
+  function coarse(v){
+    const grid=new Float32Array(49);
+    for(let i=0;i<49;i++){
+      const p=28*Math.floor(i/7)+2*(i%7);
+      grid[i]=(v[p]+v[p+1]+v[p+14]+v[p+15])*.5;
+    }
+    return grid;
+  }
+  // Some galleries reuse the parent mark. Treat these as a single visual
+  // candidate until artwork or a printed number distinguishes the print.
+  const families=new Map();
+  for(const ids of [
+    ['swsh12.5','swsh12.5gg'],['swsh12','swsh12tg'],['swsh11','swsh11tg'],
+    ['swsh10','swsh10tg'],['swsh9','swsh9tg'],['swsh4.5','swsh4.5sv'],
+    ['swshp','smp'],['xyp','bwp','dpp','hgssp']
+  ])for(const id of ids)families.set(id,ids);
   const symbols=new Map(),digits=[],codes=[];
-  for(const [set,[x,y,...templates]] of Object.entries(globalThis.PrintedSymbols||{}))for(const data of templates){
-    const key=[x,y].join('/');
-    if(!symbols.has(key))symbols.set(key,{x:Math.round(x/2)-7,y:Math.round(y/2)-7,refs:[]});
-    const v=normalize(decode(data));
-    if(v){
-      const smooth=soft(v);
-      // The same black-and-white mark is printed on light and dark card
-      // stock. Retain the small interior strokes as a second comparison.
-      symbols.get(key).refs.push({set,v:smooth,center:middle(smooth)});
+  const library=globalThis.PrintedSymbols||{};
+  for(const [set,[locations,...templates]] of Object.entries(library)){
+    const refs=[];
+    for(const data of templates){
+      const v=normalize(decode(data));
+      const smooth=v&&soft(v);
+      if(smooth)refs.push({set:families.get(set)?.[0]||set,v:smooth,raw:v,grid:coarse(smooth),center:middle(smooth)});
+    }
+    for(const [x,y] of locations){
+      const key=x+'/'+y;
+      if(!symbols.has(key))symbols.set(key,{x:Math.round(x/2)-7,y:Math.round(y/2)-7,refs:[]});
+      symbols.get(key).refs.push(...refs);
     }
   }
   for(const [id,,,footer] of globalThis.EnergyPrints||[]){
@@ -88,29 +109,48 @@ globalThis.Printing=(()=>{
     for(let y=0;y<10;y++)for(let x=0;x<10;x++)inner[10*y+x]=v[(y+2)*14+x+2];
     return normalize(inner,.0001);
   }
-  function symbol(img,expected){
-    const read=strip(img,300,413,352);
-    const scores=new Map();
-    const series=Stack.bySet.get(expected)?.series;
-    if(series&&['base','me','sv','gym','neo','ecard'].includes(series))return null;
+  function symbol(img,expected,artConfirmed=false,allowed=null){
+    // On the fast path the artwork already identifies the layout. For
+    // uncertain artwork compare all layouts, including the vintage art band.
+    const positions=artConfirmed&&library[expected]?.[0];
+    const layouts=[];
     for(const {x,y,refs} of symbols.values()){
-      if(series&&(['swsh','sm'].includes(series)!==(x<150)))continue;
+      // A reissue can move a footer mark up to an anniversary stamp.
+      if(positions&&y>=300&&!positions.some(([px,py])=>(x<150)===(px<300)&&py>=600))continue;
+      const usable=allowed?refs.filter(ref=>(families.get(ref.set)||[ref.set]).some(id=>allowed.has(id))):refs;
+      if(usable.length)layouts.push({x,y,refs:usable});
+    }
+    const top=Math.min(...layouts.map(l=>l.y))-6;
+    if(!Number.isFinite(top))return null;
+    const read=strip(img,300,413,top);
+    const scores=new Map();
+    for(const {x,y,refs} of layouts){
       for(let i=x-5;i<=x+5;i++)for(let j=y-6;j<=y+6;j++){
         const patch=read(i,j,14,14);
         if(!patch)continue;
         const smooth=soft(patch);
         if(!smooth)continue;
-        const center=middle(smooth);
+        const center=middle(smooth),grid=coarse(smooth);
         for(const ref of refs){
+          if(dot(ref.grid,grid)<.20)continue;
           const full=dot(ref.v,smooth);
           const shape=center&&ref.center?dot(ref.center,center):full;
-          record(scores,ref.set,.46*full+.54*shape,i,j);
+          const similarity=.46*full+.54*shape;
+          if(similarity>.40)record(scores,ref.set,.78*similarity+.22*dot(ref.raw,patch),i,j);
         }
       }
     }
     const found=best(scores);
-    if(!found||found.score<(found.name===expected ? .54 : .63)||found.gap<.045&&found.name!==expected)return null;
-    return {...found,id:found.name,left:found.x<150};
+    if(!found)return null;
+    const suggested=scores.get(families.get(expected)?.[0]||expected);
+    // A near tie can corroborate matching artwork but must never overturn it.
+    if(suggested&&suggested.name!==found.name&&suggested.score>=.62&&found.score-suggested.score<.045)
+      return {...suggested,id:expected,ids:families.get(expected)||[expected],left:suggested.x<150,gap:0};
+    const ids=(families.get(found.name)||[found.name]).filter(id=>!allowed||allowed.has(id));
+    const supported=ids.includes(expected);
+    if(found.score<(supported ? .54 : .63)||found.gap<.045&&!supported)return null;
+    const id=supported?expected:ids.length===1?ids[0]:null;
+    return {...found,id,ids,left:found.x<150};
   }
   // Locate the boxed SVE / MEE mark before reading the tiny number. These
   // two fields have independent scores so a shared number cannot select a set.
@@ -149,11 +189,51 @@ globalThis.Printing=(()=>{
   }
   function fromMark(matches,mark,text=''){
     if(!mark)return null;
-    const set=Stack.bySet.get(mark.id);
-    if(!set)return null;
-    const printed=set.cards.filter(c=>Stack.exactPrint(c.name+'\n'+text,c));
-    if(printed.length===1&&matches.some(c=>c.key===printed[0].key||c===printed[0]))return printed[0];
-    return null;
+    const cards=(mark.ids||[mark.id]).flatMap(id=>Stack.bySet.get(id)?.cards||[]);
+    const keys=new Set(matches.map(c=>c.key));
+    const prefixed=new Set([...text.toLowerCase().matchAll(/\b(swsh|hgss|dp|bw|xy|sm)\s*0*(\d{1,3})\b/g)]
+      .map(([,prefix,n])=>prefix+Number(n)));
+    const normalized=text.toUpperCase().replace(/\b(TG|GG|SV|RC)\s+(?=\d)/g,'$1');
+    const printed=cards.filter(c=>keys.has(c.key)&&
+      (prefixed.has(c.digits)||Stack.exactPrint(c.name+'\n'+normalized,c)));
+    return printed.length===1?printed[0]:null;
   }
-  return {symbol,footer,fromMark,normalize,decode,dot};
+  // Limit fuzzy title recovery to long names and a strong symbol. OCR
+  // occasionally misreads two strokes on textured gallery backgrounds.
+  function similarTitle(a,b){
+    if(Math.abs(a.length-b.length)>2)return false;
+    let prev=Array.from({length:b.length+1},(_,i)=>i);
+    for(let i=1;i<=a.length;i++){
+      const next=[i];
+      for(let j=1;j<=b.length;j++)next.push(Math.min(prev[j]+1,next[j-1]+1,
+        prev[j-1]+Number(a[i-1]!==b[j-1])));
+      prev=next;
+    }
+    return prev[b.length]<=2;
+  }
+  // Promo reprints often share the original artwork and have no thumbnail
+  // in the art index. Only suggest a same-name printing for manual review.
+  function byTitle(mark,text,alternatives=[]){
+    if(!mark||mark.score<.66||mark.gap<.045)return null;
+    const lines=new Set(text.split(/[\r\n]/).map(s=>Stack.clean(s).replaceAll(' ','')));
+    const cards=(mark.ids||[mark.id]).flatMap(id=>Stack.bySet.get(id)?.cards||[]);
+    let plausible=cards.filter(c=>c.key.length>=3&&lines.has(c.key));
+    if(!plausible.length&&mark.score>=.72){
+      const names=new Set(alternatives.map(c=>c.key));
+      plausible=cards.filter(c=>names.has(c.key));
+    }
+    if(!plausible.length&&mark.score>=.80&&mark.gap>=.08){
+      const long=[...lines].filter(line=>line.length>=8);
+      plausible=cards.filter(c=>c.key.length>=8&&long.some(line=>similarTitle(line,c.key)));
+    }
+    if(plausible.length>1){
+      // A partial fraction may help order the gallery and regular versions
+      // of the same Pokémon. Never confirm it without the complete number.
+      const nums=[...text.matchAll(/(\d{1,3})\s*\//g)].map(m=>Number(m[1]));
+      const numbered=plausible.filter(c=>nums.includes(Number(c.num.replace(/^\D+/,''))));
+      if(numbered.length===1)return numbered[0];
+    }
+    return plausible.length===1?plausible[0]:null;
+  }
+  return {symbol,footer,fromMark,byTitle,normalize,decode,dot};
 })();
