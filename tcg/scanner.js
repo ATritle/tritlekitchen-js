@@ -5,7 +5,8 @@ globalThis.Scanner = (() => {
   const recognized=new WeakMap(),verified=new WeakMap();
   function stop() {
     generation++;
-    clearInterval(timer);
+    clearTimeout(timer);
+    active?.recent.reset();
     if(active?.frameHandle!=null)video?.cancelVideoFrameCallback?.(active.frameHandle);
     active?.matcher.close();
     stream?.getTracks().forEach(t=>t.stop());
@@ -24,6 +25,7 @@ globalThis.Scanner = (() => {
     const changed=active.mode!==mode || active.batch!==batch;
     Object.assign(active,{mode,auto,batch,box:null,current:null});
     active.drop.reset();
+    active.recent.reset();
     active.side.reset();
     active.tracker.hold.fixed=mode==='holder';
     if(changed) active.tracker.reset();
@@ -64,7 +66,8 @@ globalThis.Scanner = (() => {
       searchCtx.drawImage(element,...rect,0,0,search.width,search.height);
       return Framing.trackTray(searchCtx.getImageData(0,0,search.width,search.height).data,search.width,search.height);
     };
-    active={tracker,status,matcher,drop,side:new Framing.SideMotion()};
+    const recent=new HolderFrames.RecentFrames();
+    active={tracker,status,matcher,drop,recent,side:new Framing.SideMotion()};
     configure(mode,auto,batch);
     // The playback clock can advance even if the camera is repeating its
     // last frame. Where available, count only frames presented by the video.
@@ -78,16 +81,28 @@ globalThis.Scanner = (() => {
       active.frameHandle=element.requestVideoFrameCallback(presentedFrame);
     // Sample while the card settles, without advancing the batch or saving
     // speculative frames. A slow worker skips frames instead of queuing them.
+    function metrics(){return HolderFrames.measure(pixelsForFrame,Framing.W,Framing.H);}
+    let pixelsForFrame;
     function matchLive(at){
       const hold=tracker.hold,anchor=hold.first,frames=hold.frames;
       if(!anchor||!matcher.available)return;
       const observed=active.current;
       const frame=grab();
       if(!frame)return;
+      if(observed.energy){
+        // Skip the catalog search on frames already classified as Energy.
+        const key=recent.energyID(observed.energy);
+        if(key)recent.offer(frame,at,[],false,metrics(),key);
+        else recent.discard();
+        if(recent.best?.frame!==frame)frame.width=frame.height=0;
+        return;
+      }
       const img=aligned(frame);
       const job=matcher.query(img,frame);
       if(img!==frame)img.width=img.height=0;
       if(!job){frame.width=frame.height=0;return;}
+      const quality=metrics();
+      active.quick=active.batch&&observed.box.tracked&&frames<3;
       job.then(hits=>{
         if(token!==generation||anchor!==hold.first||!element.isConnected||document.hidden||
           element.paused||!active.auto||performance.now()-at>180||(active.batch&&!canCapture()))return;
@@ -95,14 +110,20 @@ globalThis.Scanner = (() => {
         // Two independent confident matches can tolerate one missing border.
         const proof=top?.learned||observed.box.tracked||(top?.combined??top?.score)>=.81;
         const id=proof&&Visual.certain(hits)&&!Energy.type(top.card)&&!observed.energy?top.card.id:null;
+        recent.offer(frame,at,hits,id,quality);
         const arriving=drop.vote(observed.box,id,at);
-        const stable=vote.vote(hold,anchor,id,at,frames);
+        const stable=vote.vote(hold,anchor,id,at,frames,observed.box.tracked&&recent.reliable(id));
         if(!stable&&!arriving)return;
-        recognized.set(frame,hits);
+        const best=recent.take(frame,id,null,true);
+        const selected=best?.frame||frame;
+        // A drop can span two stability anchors. Never reuse pixels from
+        // an earlier hold, even for the same print.
+        if(recent.best?.frame===selected)recent.best=null;
+        recognized.set(selected,best?.hits||hits);
         status('swap');
-        onCapture(commit(frame));
+        onCapture(commit(selected));
       }).finally(()=>{
-        if(!recognized.has(frame))frame.width=frame.height=0;
+        if(!recognized.has(frame)&&recent.best?.frame!==frame)frame.width=frame.height=0;
       });
     }
     // A stable picture is only permission to try identification. It must
@@ -113,12 +134,14 @@ globalThis.Scanner = (() => {
       if(!anchor||lastProbe===anchor||verifying)return;
       const valid=()=>token===generation&&active.auto&&anchor===tracker.hold.first&&
         element.isConnected&&!document.hidden&&!element.paused&&(!active.batch||canCapture());
-      const frame=grab();
+      let frame=grab();
       if(!frame)return;
+      const selected=!active.current?.energy&&recent.best?.hits.length&&recent.take(frame,recent.best.id,metrics());
+      if(selected)frame=selected.frame;
       lastProbe=anchor;
       verifying=true;
       try{
-        const match=await rankCard(frame,valid,true);
+        const match=await rankCard(frame,valid,true,selected?.hits,recent);
         if(!valid()||!match.matches.length)return;
         const bounded=active.mode!=='holder'||active.current?.box?.tracked;
         if(!match.learned&&!match.printed&&!match.clear&&!(bounded&&(match.checked||match.plausible||match.energy)))return;
@@ -131,11 +154,15 @@ globalThis.Scanner = (() => {
         verifying=false;
       }
     }
+    function resetHold(){
+      tracker.hold.reset();
+      recent.reset();
+    }
     function check(){
       if(token!==generation || !element.isConnected) return;
       if(document.hidden || element.paused || element.readyState<2 || !element.videoWidth){
         drop.reset();
-        tracker.hold.reset();
+        resetHold();
         return;
       }
       const sampleTime=active.frameHandle==null?element.currentTime:presented;
@@ -144,15 +171,15 @@ globalThis.Scanner = (() => {
       const w=sample.width,h=sample.height;
       const holder=active.mode==='holder';
       const tracked=holder?track():null;
-      if(holder)Framing.drawTray(ctx,element,tracked);
+      if(holder)Framing.drawTray(ctx,element,tracked,false);
       else ctx.drawImage(element,...Framing.viewport(element.videoWidth,element.videoHeight),0,0,w,h);
-      const pixels=ctx.getImageData(0,0,w,h).data;
+      const pixels=pixelsForFrame=ctx.getImageData(0,0,w,h).data;
       const result=holder?Framing.inspectHolder(pixels,!!tracked.tracked):Framing.detect(pixels,'handheld');
       if(!result||result.uncertain)drop.reset();
       if(holder&&result?.box)result.box=tracked;
       if(result?.uncertain) {
         // Blur or glare interrupts the hold, but is not proof of card removal.
-        tracker.hold.reset();
+        resetHold();
         status(tracker.waitingForSwap?'swap':'waiting');
         return;
       }
@@ -169,13 +196,13 @@ globalThis.Scanner = (() => {
       }
       if(active.batch && !canCapture()) {
         drop.reset();
-        tracker.hold.reset();
+        resetHold();
         status('busy');
         return;
       }
       const at=performance.now();
       if(holder&&active.auto&&active.side.moving(result?.box,at)){
-        tracker.hold.reset();
+        resetHold();
         drop.reset();
         status('steady');
         return;
@@ -188,19 +215,24 @@ globalThis.Scanner = (() => {
         const footer=Printing.footer(sample,energy.type);
         if(footer?.id===energy.art.id)energy.print=footer.id;
       }
-      if(active.auto && tracker.update(result,at,true)) {
+      const settled=active.auto&&tracker.update(result,at,true);
+      recent.sync(tracker.hold.first,at);
+      if(settled) {
         if(holder&&tracked.tracked&&result.energy&&tracker.hold.first.energy?.type===result.energy.type){
           const frame=grab();
           const symbol=frame&&Energy.detect(frame);
           if(symbol?.type===result.energy.type){
             if(result.energy.print&&tracker.hold.first.energy?.print!==result.energy.print){
               frame.width=frame.height=0;
-              tracker.hold.reset();
+              resetHold();
               return;
             }
-            frame.energy=symbol;
+            const key=recent.energyID(symbol);
+            const best=key&&recent.take(frame,key,metrics(),false,true);
+            const chosen=best?.frame||frame;
+            chosen.energy=best?Energy.detect(chosen):symbol;
             status('swap');
-            onCapture(commit(frame));
+            onCapture(commit(chosen));
             return;
           }
           if(frame)frame.width=frame.height=0;
@@ -211,8 +243,21 @@ globalThis.Scanner = (() => {
       status(active.auto && tracker.waitingForSwap?'swap':candidate?'steady':'waiting');
       if(holder&&active.auto&&result&&lastProbe!==tracker.hold.first)matchLive(at);
     }
-    timer=setInterval(check,60);
-    check();
+    function tick(){
+      if(token!==generation)return;
+      const start=performance.now();
+      active.quick=false;
+      try{check();}
+      finally{
+        // Only sample faster during the first two live batch queries. A
+        // busy worker skips frames and never builds a processing backlog.
+        if(token===generation){
+          const period=active.quick?46:60;
+          timer=setTimeout(tick,Math.max(18,Math.ceil(period-(performance.now()-start))));
+        }
+      }
+    }
+    tick();
   }
   function crop(image,x,y,width,height,threshold,resolution=width<.2?2500:1800) {
     const canvas=document.createElement('canvas');
@@ -224,7 +269,8 @@ globalThis.Scanner = (() => {
     if (threshold) {
       const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
       const d=pixels.data;
-      for(let i=0;i<d.length;i+=4) {
+      if(threshold==='digits')HolderFrames.enhance(d,canvas.width,canvas.height);
+      else for(let i=0;i<d.length;i+=4) {
         d[i]=d[i+1]=d[i+2]=(.3*d[i]+.6*d[i+1]+.1*d[i+2]>threshold)?255:0;
       }
       ctx.putImageData(pixels,0,0);
@@ -252,6 +298,7 @@ globalThis.Scanner = (() => {
   function commit(canvas){
     if(!canvas)return null;
     active.drop.reset();
+    active.recent.reset();
     active.side.reset();
     if(active.batch) active.tracker.captured(active.current);
     else stop();
@@ -304,8 +351,8 @@ globalThis.Scanner = (() => {
           if(left)await region(.114,.927,.156,.045,0,2500);
           else await region(.739,.931,.156,.045,0,2500);
           if(!hasNumber()){
-            if(left)await region(.104,.916,.182,.06,115,2300);
-            else await region(.718,.92,.2,.06,120,2300);
+            if(left)await region(.104,.916,.182,.06,'digits',2300);
+            else await region(.718,.92,.2,.06,'digits',2300);
           }
         }
         return lines.join('\n');
@@ -334,15 +381,22 @@ globalThis.Scanner = (() => {
         }
         if(Visual.titleMatch(hits,lines.join('\n')))return lines.join('\n');
         await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789/'});
-        await region(.16,.942,.12,.028);
-        if(!hasNumber()) await region(.16,.942,.12,.028,120);
-        if(!hasNumber()) {
-          await worker.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''});
+        const ref=Stack.bySet.get(mark?.id)||hits[0]?.card.set;
+        // A base-era number sits further right than the later XY layout.
+        const vintage=ref&&['base','gym','neo','lc'].includes(ref.series);
+        const digits=mark&&!mark.left?(vintage?[.823,.936,.156,.045]:[.716,.917,.182,.062]):
+          mark?.left?[.114,.926,.17,.048]:[.16,.942,.12,.028];
+        const start=lines.length;
+        await region(...digits);
+        if(!hasNumber())await region(...digits,'digits');
+        if(!mark)input.numberGuess=HolderFrames.recoverNumber(lines.slice(start),hits);
+        if(!hasNumber()&&!input.numberGuess) {
           await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/ '});
-          await region(.032,.93,.31,.046,0,1850);
+          if(mark&&!mark.left)await region(.68,.915,.29,.065,0,1850);
+          else await region(.032,.93,.31,.046,0,1850);
           await worker.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''});
           if(!hasNumber())await region(.02,.9,.4,.08,85,1300);
-          if(!hasNumber()) await region(.68,.915,.29,.065,0,1500);
+          if(!hasNumber()&&(!mark||mark.left))await region(.68,.915,.29,.065,0,1500);
           if(!hasNumber() && !lines.some(Stack.hasTitle)) await region(0,.87,1,.117,0,1300);
         }
         return lines.join('\n');
@@ -495,7 +549,7 @@ globalThis.Scanner = (() => {
     const text=await read(img,valid,hits).catch(()=>'');
     return Energy.choices(symbol,hits,hint,text,footer,mark);
   }
-  async function rankCard(input,valid,probe=false){
+  async function rankCard(input,valid,probe=false,previousHits=null,recent=null){
     if(verified.has(input)&&valid())return verified.get(input);
     const live=recognized.get(input);
     if(live&&valid())return byArtwork(input,live);
@@ -508,7 +562,7 @@ globalThis.Scanner = (() => {
       const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
       if(normalShape&&!Visual.ready)await Promise.race([Visual.warm(),wait(180)]);
       const tray=input.wideTray?input:null;
-      let hits=normalShape?Visual.rank(img,tray):[];
+      let hits=previousHits?.length?previousHits:normalShape?Visual.rank(img,tray):[];
       if(tray&&!input.tight&&!Visual.certain(hits))hits=await Visual.refine(tray,hits,valid);
       if(!valid())return empty;
       const symbol=normalShape&&(input.energy||Energy.detect(img));
@@ -531,6 +585,8 @@ globalThis.Scanner = (() => {
       const first=matches[0],winner=hits[0];
       const pair=first&&Stack.exactPrint(text,first);
       if(pair)return {matches,checked:true,printed:true};
+      if(img.numberGuess&&!mark)return {matches:[...new Set([img.numberGuess,...matches,...hits.map(h=>h.card)])].slice(0,120),
+        checked:false,plausible:true,evidence:'Artwork and possible collector number · Check number',text};
       const titled=Visual.titleMatch(hits,text);
       const related=[...matches.slice(0,4),...hits.filter(h=>h.score>=.62&&h.score>=hits[0].score-.04).map(h=>h.card)];
       const suggestion=Printing.byTitle(mark,text,related);
@@ -553,8 +609,9 @@ globalThis.Scanner = (() => {
         const printed=/\d\s*\/\s*\d/.test(text);
         const tied=first&&hits.find(h=>h.card===first&&
           (h.combined??h.score)>=score-.055);
-        const head=corrected&&!printed?winner.card:tied?first:
-          strong||usable&&(!first||(!printed&&(winner.card.key===first.key||gap>.09)))?winner.card:first;
+        const repeated=!strong&&!corrected&&!printed&&usable&&recent?.suggestion(hits);
+        const head=repeated||(corrected&&!printed?winner.card:tied?first:
+          strong||usable&&(!first||(!printed&&(winner.card.key===first.key||gap>.09)))?winner.card:first);
         const alternatives=hits.filter(h=>h.personal>=.76||(h.combined??h.score)>.56).map(h=>h.card);
         if(head||alternatives.length){
           matches=[...new Set([head,...alternatives,...matches].filter(Boolean))].slice(0,120);

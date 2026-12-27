@@ -269,21 +269,128 @@ globalThis.Framing=(()=>{
     const {u,v,c,s,angle}=best;
     const dx=(u*c-v*s)/cw,dy=(u*s+v*c)/ch;
     if(Math.abs(dx)>.225||dy<-.38||dy>.246)return holder;
+    const quad=corners(gx,gy,w,h,ox+dx*cw,oy+dy*ch,cw,ch,c,s);
     return {...holder,x:holder.x+dx*holder.width,y:holder.y+dy*holder.height,
-      dx,dy,tracked:true,angle};
+      dx,dy,tracked:true,angle,quad};
+  }
+  // Look for convergence of opposite borders in a narrow band around
+  // the calibrated rectangle. Fit only long lines supported at both ends.
+  // A sleeve seam, inner artwork edge or missing side is insufficient.
+  function corners(gx,gy,w,h,cx,cy,cw,ch,c,s){
+    function edge(horizontal,sign){
+      const data=horizontal?gy:gx,size=horizontal?ch:cw,span=horizontal?cw:ch;
+      const radius=Math.ceil(.06*size),length=2*radius+1;
+      // Score whole candidate lines. A single scanline often has a stronger
+      // edge at the inner artwork frame than at the actual outside border.
+      const samples=new Float32Array(21*length);
+      for(let k=-10;k<=10;k++){
+        const along=.042*k*span;
+        for(let j=-radius;j<=radius;j++){
+          const cross=sign*size*.5+j,u=horizontal?along:cross,v=horizontal?cross:along;
+          const x=Math.floor(cx+c*u-s*v),y=Math.floor(cy+s*u+c*v);
+          if(x<1||x>=w-1||y<1||y>=h-1)continue;
+          const i=x+w*y,step=horizontal?w:1;
+          samples[(k+10)*length+j+radius]=data[i]+.25*(data[i+step]+data[i-step]);
+        }
+      }
+      let best=0,base=0,slope=0;
+      // Bias toward the calibrated plane, allowing modest trapezoidal skew.
+      for(let d=-12;d<=12;d++)for(let a=-4;a<=4;a++){
+        if(Math.abs(a)+Math.abs(d)*.5>radius)continue;
+        let total=0,good=0;
+        for(let k=-10;k<=10;k++){
+          const val=samples[(k+10)*length+radius+a+Math.round(d*.042*k)];
+          total+=Math.min(105,val);if(val>35)good++;
+        }
+        const score=total-63*Math.abs(a)-5*Math.abs(d)+12*sign*a;
+        if(good>=16&&score>best){best=score;base=a;slope=d;}
+      }
+      if(!best)return null;
+      let sx=0,sxx=0,sy=0,sxy=0,n=0;
+      for(let k=-10;k<=10;k++){
+        const t=k*.042,p=base+t*slope;
+        let mass=0,weighted=0;
+        for(let j=Math.ceil(p-1.6);j<=p+1.6;j++){
+          if(Math.abs(j)>radius)continue;
+          const val=samples[(k+10)*length+radius+j];
+          mass+=val;weighted+=j*val;
+        }
+        if(mass<45)continue;
+        n++;sx+=t;sxx+=t*t;sy+=weighted/mass;sxy+=t*weighted/mass;
+      }
+      if(n<16)return null;
+      slope=(n*sxy-sx*sy)/(n*sxx-sx*sx);
+      base=(sy-slope*sx)/n;
+      if(Math.abs(base)+Math.abs(slope)*.5>.06*size)return null;
+      return [sign*.5+base/size,slope/size];
+    }
+    const left=edge(false,-1),right=edge(false,1);
+    if(!left||!right)return null;
+    const top=edge(true,-1),bottom=edge(true,1);
+    if(!top||!bottom)return null;
+    const skew=Math.max(Math.abs(left[1]-right[1]),Math.abs(top[1]-bottom[1]));
+    if(skew<.028||skew>.115||Math.abs(right[0]-left[0]-1)>.04||Math.abs(bottom[0]-top[0]-1)>.04)return null;
+    // After rotation correction the two edges should fan out together.
+    // A lone slanted line is often the illustration above an Energy footer.
+    if(Math.abs(left[1]+right[1])>.032||Math.abs(top[1]+bottom[1])>.032)return null;
+    function cross(a,b){
+      const u=(a[0]+a[1]*b[0])/(1-a[1]*b[1]);
+      return [u+.5,b[0]+u*b[1]+.5];
+    }
+    return [cross(left,top),cross(right,top),cross(right,bottom),cross(left,bottom)];
+  }
+  // Inverse projective map from a 63:88 destination to four detected corners.
+  // Use an overscan margin for the true corners and bilinear sampling to
+  // retain digit strokes. The common straight-card path never executes this.
+  function flatten(ctx,source,quad,pad){
+    const {width,height}=ctx.canvas;
+    const [a,b,c,d]=quad,rx=a[0]-b[0]+c[0]-d[0],ry=a[1]-b[1]+c[1]-d[1];
+    const bx=b[0]-c[0],by=b[1]-c[1],dx=d[0]-c[0],dy=d[1]-c[1];
+    const det=bx*dy-dx*by,g=(rx*dy-dx*ry)/det,k=(bx*ry-rx*by)/det;
+    const ux=b[0]*(1+g)-a[0],uy=b[1]*(1+g)-a[1];
+    const vx=d[0]*(1+k)-a[0],vy=d[1]*(1+k)-a[1];
+    const stride=source.canvas.width;
+    const pixels=source.getImageData(0,0,stride,source.canvas.height).data;
+    const result=ctx.createImageData(width,height),out=result.data;
+    for(let y=0,o=0;y<height;y++){
+      const v=(y+.5)/height;
+      for(let x=0;x<width;x++,o+=4){
+        const u=(x+.5)/width,t=1/(1+g*u+k*v);
+        const px=pad-.5+(a[0]+u*ux+v*vx)*width*t;
+        const py=pad-.5+(a[1]+u*uy+v*vy)*height*t;
+        const i=Math.floor(px),j=Math.floor(py),fx=px-i,fy=py-j;
+        const p=4*(j*stride+i),q=p+4*stride;
+        for(let m=0;m<3;m++){
+          out[o+m]=(1-fy)*((1-fx)*pixels[p+m]+fx*pixels[p+4+m])+
+            fy*((1-fx)*pixels[q+m]+fx*pixels[q+4+m]);
+        }
+        out[o+3]=255;
+      }
+    }
+    ctx.putImageData(result,0,0);
   }
   // Draw directly from the video pixels, including the corners of a tilted
   // card. The samples, saved photo and footer reader all share this transform.
-  function drawTray(ctx,source,box){
+  function drawTray(ctx,source,box,correct=true){
     const w=source.videoWidth||source.width,h=source.videoHeight||source.height;
     const [x,y,cw,ch]=cropRect(w,h,box);
     const {width,height}=ctx.canvas;
+    const dest=ctx,pad=correct&&box.quad?Math.ceil(height*.068)+2:0;
+    if(pad){
+      const tmp=document.createElement('canvas');
+      tmp.width=width+2*pad;tmp.height=height+2*pad;
+      ctx=tmp.getContext('2d',{willReadFrequently:true});
+    }
     ctx.save();
-    ctx.translate(width/2,height/2);
+    ctx.translate(width/2+pad,height/2+pad);
     ctx.scale(width/cw,height/ch);
     ctx.rotate(-(box.angle||0));
     ctx.drawImage(source,-x-cw/2,-y-ch/2,w,h);
     ctx.restore();
+    if(pad){
+      flatten(dest,ctx,box.quad,pad);
+      ctx.canvas.width=ctx.canvas.height=0;
+    }
   }
   // Recent lateral travel matters even at the instant a moving card
   // reverses direction. This guard is independent of vertical movement.
@@ -407,13 +514,13 @@ globalThis.Framing=(()=>{
   // A vote belongs to one uninterrupted hold. A changed crop, uncertain
   // match or lost frame starts the evidence for this card over again.
   class LiveMatch {
-    vote(hold,anchor,id,at,frameNumber){
+    vote(hold,anchor,id,at,frameNumber,unanimous=false){
       if(!anchor||anchor!==hold.first)return false;
       const agree=!!id&&anchor===this.anchor&&id===this.id&&at>this.at&&at-this.at<=220;
       this.anchor=anchor;
       this.id=id;
       this.at=at;
-      return agree&&hold.fixed&&frameNumber>=3&&at-hold.since>=115;
+      return agree&&hold.fixed&&frameNumber>=3&&at-hold.since>=(unanimous?82:115);
     }
   }
   class BatchTracker {
