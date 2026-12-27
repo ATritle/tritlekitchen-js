@@ -40,7 +40,21 @@ globalThis.Energy=(()=>{
       }
     }
     const [best,other]=[...scores.values()].sort((a,b)=>b.score-a.score);
-    return best?.score>=.80&&best.score-(other?.score||0)>=.065?best:null;
+    if(!best||best.score<.80)return null;
+    // Some Grass and Fighting printings share almost the entire background.
+    // Only break that specific tie when both the symbol and color agree.
+    if(best.score>=.87&&other?.score>=.79&&
+       ((best.type==='Grass'&&other.type==='Fighting')||(best.type==='Fighting'&&other.type==='Grass'))){
+      let green=0;
+      for(let y=46;y<94;y+=2)for(let x=26;x<74;x+=2){
+        const i=4*(Math.floor(y*h/140)*w+Math.floor(x*w/100));
+        green+=p[i+1]-p[i];
+      }
+      const support=green/(24*24)*(best.type==='Grass'?1:-1);
+      if(support< -12)return null;
+      if(support>12&&best.score-other.score>=.018)return best;
+    }
+    return best.score-(other?.score||0)>=.065?best:null;
   }
   function detect(img){
     const canvas=document.createElement('canvas');
@@ -51,10 +65,14 @@ globalThis.Energy=(()=>{
   }
   function choices(symbol,hits,hint,text=''){
     const cards=candidates.get(symbol.type)||[];
-    const exact=text?cards.filter(c=>Stack.exactPrint(text,c)):[];
+    // The recognized symbol supplies the type when a number-only Energy
+    // footer is legible. Older printings put the fraction on the right.
+    const exact=text?cards.filter(c=>Stack.exactPrint(c.name+'\n'+text,c)):[];
     const known=hits.filter(h=>types.get(h.card.id)===symbol.type).map(h=>h.card);
     const selected=cards.filter(c=>c.set.id===hint);
-    const matches=[...new Set([...exact,...selected,...known,Stack.byID.get(symbol.id),...cards].filter(Boolean))];
+    const ref=Stack.byID.get(symbol.id);
+    const tied=hits.some(h=>h.card===ref&&h.score>=hits[0].score-.025);
+    const matches=[...new Set([...exact,...selected,tied&&symbol.score>.965&&ref,...known,ref,...cards].filter(Boolean))];
     return {matches,checked:exact.length===1,energy:true,text};
   }
   return {inspect,detect,choices,type:card=>types.get(card?.id)};

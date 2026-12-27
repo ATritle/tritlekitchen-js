@@ -387,9 +387,10 @@ globalThis.Framing=(()=>{
   }
   class BatchTracker {
     constructor(){this.hold=new SteadyCard();this.reset();}
-    reset(){this.previous=null;this.missing=0;this.hold.reset();}
+    reset(){this.previous=null;this.previousEnergy=null;this.missing=0;this.hold.reset();}
     captured(frame) {
       this.previous=frame?appearance(frame.sample):null;
+      this.previousEnergy=frame?.energy?.type;
       this.missing=0;
       this.hold.reset();
     }
@@ -400,7 +401,9 @@ globalThis.Framing=(()=>{
         return false;
       }
       this.missing=0;
-      if(this.previous) {
+      // Two different Basic Energy types can have identical grayscale layouts.
+      const switched=this.previousEnergy&&frame.energy&&this.previousEnergy!==frame.energy.type;
+      if(this.previous&&!switched) {
         const a=appearance(frame.sample),b=this.previous;
         let dot=0,aa=0,bb=0;
         for(let i=0;i<a.length;i++){dot+=a[i]*b[i];aa+=a[i]**2;bb+=b[i]**2;}

@@ -281,8 +281,11 @@ globalThis.Scanner = (() => {
       if(input.energy){
         // The symbol already identifies the type. Read just the printed
         // collector code, so sparse Energy cards don't queue a dozen OCR jobs.
-        await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/ '});
-        await region(.026,.925,.33,.055,0,1800);
+        const ref=Stack.byID.get(input.energy.id);
+        const modern=['me','sv','swsh'].includes(ref?.set.series);
+        await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:modern?'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/ ':'0123456789/'});
+        if(modern)await region(.026,.925,.33,.055,0,1800);
+        else await region(.755,.922,.22,.052,0,2200);
         return lines[0];
       }
       if(!(input instanceof Blob)) {
