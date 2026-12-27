@@ -174,13 +174,17 @@ globalThis.Batch=(()=>{
     return identify(item,image);
   }
   async function identify(item,image,sound=true) {
+    const guide=sound&&$('#viewfinder .guide');
     try {
       const {matches,checked,learned,evidence}=await Scanner.identify(image,()=>current(item));
       if(!current(item))return;
       if(learned)notes.set(item,'Matched from your corrections');
       else if(evidence)notes.set(item,evidence);
       resolved(item,matches,checked);
-      if(sound&&item.id&&saved())ScanSound.play();
+      if(sound&&item.id&&saved()){
+        ScanSound.play();
+        if(checked)flashMatch(guide);
+      }
     } catch {resolved(item,[],false);}
     finally {image.width=image.height=0;}
   }

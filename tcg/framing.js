@@ -181,9 +181,9 @@ globalThis.Framing=(()=>{
       return {uncertain:true};
     return {box:presets.holder,sample};
   }
-  // Fit the calibrated card as a rigid rectangle. Vote for its rotation and
-  // translation using pairs of long edges. No camera or preview zoom changes.
-  function trackTray(rgba,w,h){
+  // A taller stack shifts the top card and increases its apparent size.
+  // Fit the current card to the calibrated aspect without moving the preview.
+  function trackTray(rgba,w,h,previousWidth){
     const {search,holder}=presets;
     const cw=w*holder.width/search.width,ch=h*holder.height/search.height;
     const ox=w*(.5+(holder.x-search.x)/search.width),oy=h*(.5+(holder.y-search.y)/search.height);
@@ -195,82 +195,103 @@ globalThis.Framing=(()=>{
       const y=Math.abs(rgba[i+d]-rgba[i-d])+Math.abs(rgba[i+1+d]-rgba[i+1-d])+Math.abs(rgba[i+2+d]-rgba[i+2-d]);
       gx[j]=Math.min(90,x*1.45);gy[j]=Math.min(90,y*1.45);
     }
-    const offsets=new Int32Array(38);
-    function axis(horizontal,c,s,center,along,radius,n){
+    // Project each side only once per angle. All candidate card sizes share
+    // the line profiles, so a deep stack costs the same as a single card.
+    const offsets=new Int32Array(36),length=2*h+1;
+    const energy=new Float32Array(length),sides=new Float32Array(4*length);
+    const expected=previousWidth?clamp(previousWidth/holder.width,1,1.24):0;
+    const minScale=.993,maxScale=1.24;
+    function profile(side,c,s,along,refine,outerOnly=false){
+      const horizontal=side>=2,sign=side%2?1:-1;
       const size=horizontal?ch:cw,span=horizontal?cw:ch;
       const data=horizontal?gy:gx;
       const ux=horizontal?-s:c,uy=horizontal?c:s;
       const vx=horizontal?c:-s,vy=horizontal?s:c;
+      const n=refine?36:17;
       for(let i=0;i<n;i++){
-        const t=along+(i/(n-1)-.5)*span*(n>24?.86:.54);
+        const t=along+(i/(n-1)-.5)*span*(refine?.83:.54);
         offsets[i]=Math.round(t*vx)+Math.round(t*vy)*w;
       }
-      const x=ox+ux*center+vx*along,y=oy+uy*center+vy*along;
-      const bias=horizontal?(y-oy)/ch:(x-ox)/cw;
-      // A tray lip and the top edge of a second card can both form a
-      // plausible pair with a line inside the card. Prefer the ends of
-      // the two detected side borders where the contrast actually stops.
-      function ends(pos){
-        let total=0;
-        for(const side of [-1,1]){
-          const u=along+side*cw*.5;
-          for(const end of [-1,1])for(const d of [4,9,15]){
-            const v=pos+end*ch*.5;
-            const px=ox+u*c-v*s,py=oy+u*s+v*c;
-            const du=4*c,dv=4*s;
-            const diff=t=>{
-              const x=px-t*s,y=py+t*c;
-              const i=4*(Math.floor(x-du)+Math.floor(y-dv)*w);
-              const j=4*(Math.floor(x+du)+Math.floor(y+dv)*w);
-              if(i<0||j<0||i+2>=rgba.length||j+2>=rgba.length)return 0;
-              return Math.min(120,Math.abs(rgba[i]-rgba[j])+Math.abs(rgba[i+1]-rgba[j+1])+Math.abs(rgba[i+2]-rgba[j+2]));
-            };
-            // In this top-loading tray, an exposed title belongs to the
-            // card behind. Its bottom edge is hidden by the front card.
-            total+=(end>0?1.65:.35)*(diff(-d*end)-diff(d*end));
-          }
-        }
-        return total/9;
+      const lo=Math.floor(size*(horizontal?.10:.245)),hi=Math.ceil(size*(horizontal?.99:.85));
+      for(let k=lo-10;k<=hi+14;k++){
+        const x=ox+ux*sign*k,y=oy+uy*sign*k;
+        const p=Math.floor(x)+Math.floor(y)*w;
+        let mass=0;
+        for(let i=0;i<n;i++)mass+=data[p+offsets[i]]||0;
+        energy[k]=mass/n;
       }
-      let best=0,at=center,weak=0;
+      const base=side*length;
+      for(let k=lo;k<=hi;k++){
+        if(outerOnly){
+          sides[base+k]=energy[k]-.65*(energy[k+3]+energy[k+6]+energy[k+9]);
+          continue;
+        }
+        // When two silver borders touch, the inside edge of the printed
+        // frame can be much clearer than the outer silhouette. Expect a
+        // quiet band between them, roughly 3.7% of the card width.
+        const outside=energy[k],rim=(energy[k-2]+energy[k-3]+energy[k-4])/3;
+        const inside=Math.max(energy[k-5]*.84,energy[k-6],energy[k-7],energy[k-8]*.86);
+        sides[base+k]=outside*.98+inside*.86-rim*1.13+Math.max(0, outside-55)*.55;
+        // The sidewalls outside the bottom edge are quieter than printing
+        // inside the card. Reject inner lines that truncate the footer.
+        if(side===3)sides[base+k]-=.135*(energy[k+4]+energy[k+8]+energy[k+13]);
+      }
+    }
+    const fitX={},fitY={};
+    function pair(out,horizontal,size,center,radius){
+      const offset=(horizontal?2:0)*length;
       const half=size*.5;
-      const start=Math.ceil(-radius),end=Math.floor(radius*(horizontal&&n<25?.67:1));
-      for(let delta=start;delta<=end;delta++){
-        const pos=center+delta;
-        const a=Math.floor(ox+ux*(pos-half))+w*Math.floor(oy+uy*(pos-half));
-        const b=Math.floor(ox+ux*(pos+half))+w*Math.floor(oy+uy*(pos+half));
-        let lo=0,hi=0;
-        for(let i=0;i<n;i++){
-          const k=offsets[i];
-          lo+=data[a+k]||0;
-          hi+=data[b+k]||0;
-        }
-        const weakSide=Math.min(lo,hi)/n;
-        const support=horizontal&&weakSide>12?ends(pos):0;
-        const value=(horizontal?lo*.7+hi*1.3:lo+hi)/n+weakSide*.8-Math.abs(bias+delta/size)*36+support;
-        if(value>best){best=value;at=pos;weak=weakSide;}
+      let best=-Infinity;
+      const start=Math.round(half+center-radius),end=Math.round(half+center+radius);
+      for(let r=start;r<=end;r++){
+        const l=size-r;
+        const a=sides[offset+l],b=sides[offset+length+r];
+        const weak=Math.min(a,b);
+        const score=(horizontal?.73*a+1.27*b:a+b)+weak*.46-Math.abs(r-half)*.21;
+        if(score>best){best=score;out.pos=r-half;out.weak=weak;}
       }
-      return {at,score:best,weak};
+      out.score=best;
     }
     let best;
     function fit(deg,refine){
       const angle=deg*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
-      const x=axis(false,c,s,refine?.u||0,refine?.v||0,refine?5:cw*.23,refine?38:19);
-      const y=axis(true,c,s,refine?.v||0,x.at,refine?5:ch*.39,refine?38:19);
-      const score=x.score+y.score+Math.min(x.score,y.score)*.36-Math.abs(deg)*.6;
-      if(!best||score>best.score)best={score,deg,angle,c,s,u:x.at,v:y.at,weak:Math.min(x.weak,y.weak),pair:Math.min(x.score,y.score)};
+      for(let side=0;side<4;side++)profile(side,c,s,refine?(side>=2?refine.u:refine.v):0,refine);
+      const from=Math.max(minScale,refine?refine.scale-.03:minScale);
+      const to=Math.min(maxScale,refine?refine.scale+.03:maxScale);
+      for(let t=from;t<=to+.0001;t+=refine?.002:.007){
+        const width=Math.round(cw*t),height=Math.round(ch*t);
+        pair(fitX,false,width,refine?.u||0,refine?6:cw*.225);
+        pair(fitY,true,height,refine?.v??(-ch*.065),refine?6:ch*.31);
+        const weak=Math.min(fitX.weak,fitY.weak),pairScore=Math.min(fitX.score,fitY.score);
+        const score=fitX.score+fitY.score+.35*pairScore-.8*Math.abs(deg)-(expected?Math.min(120,Math.abs(t-expected)*2450):195*Math.abs(t-1))-Math.max(0,-fitY.pos)*.8;
+        if(!best||score>best.score)best={score,deg,angle,c,s,u:fitX.pos,v:fitY.pos,weak,pair:pairScore,
+          scale:(width/cw+height/ch)*.5};
+      }
     }
     for(let a=-12;a<=12;a+=1.5)fit(a);
-    if(best.score<158||best.pair<53)return holder;
+    if(best.score<156||best.pair<48)return holder;
     const coarse=best;
     best=null;
     for(let i=-4;i<=4;i++)fit(coarse.deg+i*.375,coarse);
-    if(best.weak<13||best.pair<64||best.score<195)return holder;
+    if(best.weak<5||best.pair<55||best.score<185)return holder;
+    // A single exposed card can have a yellow frame whose inner line is
+    // stronger than its silhouette. Snap back to the calibration only when
+    // all four outer edges are strong and surrounded by a quiet margin.
+    if(best.scale<1.032){
+      const {u,v,c,s}=best;
+      for(let side=0;side<4;side++)profile(side,c,s,side>=2?u:v,true,true);
+      pair(fitX,false,Math.round(cw),u,9);
+      pair(fitY,true,Math.round(ch),v,9);
+      if(Math.min(fitX.weak,fitY.weak)>60){
+        best.u=fitX.pos;best.v=fitY.pos;best.scale=1;
+      }
+    }
     const {u,v,c,s,angle}=best;
     const dx=(u*c-v*s)/cw,dy=(u*s+v*c)/ch;
     if(Math.abs(dx)>.225||dy<-.38||dy>.246)return holder;
-    const quad=corners(gx,gy,w,h,ox+dx*cw,oy+dy*ch,cw,ch,c,s);
-    return {...holder,x:holder.x+dx*holder.width,y:holder.y+dy*holder.height,
+    const scale=Math.abs(best.scale-1)<.007?1:best.scale;
+    const quad=corners(gx,gy,w,h,ox+dx*cw,oy+dy*ch,cw*scale,ch*scale,c,s);
+    return {width:holder.width*scale,height:holder.height*scale,x:holder.x+dx*holder.width,y:holder.y+dy*holder.height,
       dx,dy,tracked:true,angle,quad};
   }
   // Look for convergence of opposite borders in a narrow band around
@@ -525,9 +546,10 @@ globalThis.Framing=(()=>{
   }
   class BatchTracker {
     constructor(){this.hold=new SteadyCard();this.reset();}
-    reset(){this.previous=null;this.previousEnergy=null;this.previousPrint=null;this.missing=0;this.hold.reset();}
+    reset(){this.previous=null;this.previousWidth=undefined;this.previousEnergy=null;this.previousPrint=null;this.missing=0;this.hold.reset();}
     captured(frame) {
       this.previous=frame?appearance(frame.sample):null;
+      this.previousWidth=frame?.box?.tracked?frame.box.width:undefined;
       this.previousEnergy=frame?.energy?.type;
       this.previousPrint=frame?.energy?.print||frame?.energy?.art?.id;
       this.missing=0;

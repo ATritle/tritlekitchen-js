@@ -445,14 +445,14 @@ function showDetail() {
     <div class="detail-body"><h2>${esc(c.name)}</h2>
       <button class="link setlink" data-do="set" data-id="${c.set.id}">${esc(c.set.name)} · ${number(c)} ${icon('ChevronRight',15)}</button>${setMeta(c.set)}
       <section class="variants" aria-labelledby="variant-heading">
-        <div class="variant-heading"><h3 id="variant-heading">Variants</h3><small id="variant-total" aria-live="polite"></small></div>
+        <div class="variant-heading"><h3 id="variant-heading">Variants</h3><span id="entry-status" role="status"></span><small id="variant-total" aria-live="polite"></small></div>
         <div id="variant-list"></div>
       </section>
       <div id="quote"></div>
       <div id="market"></div>
       <p class="note">TCGplayer market and listing prices in USD via ${c.seasonal?'TCGCSV · catalog snapshot':'TCGdex'}. The market quote covers the selected variant across conditions.</p>
     </div>
-    <div class="savebar">${primary('save','Save changes','Check')}</div>`,{kind:'detail'});
+    ${overlay.adding?`<div class="savebar">${primary('save','Add to collection','Plus')}</div>`:''}`,{kind:'detail'});
   paintPrice();
 }
 function printingOptions(q,key,title) {
@@ -491,16 +491,12 @@ function variantRows(){
   }).join('');
 }
 function variantTotal(){
-  const {copies,adding,id}=overlay;
+  const {copies,adding}=overlay;
   const total=copies.reduce((n,e)=>n+e.qty,0);
   const valid=copies.every(e=>Number.isSafeInteger(e.qty)&&e.qty>=0&&e.qty<=Binder.maxQty);
-  const existing=!adding&&owned(id)>0;
-  const removing=existing&&total===0;
   const button=sheet.querySelector('[data-do="save"]');
   $('#variant-total').textContent=!valid?'Check quantity':adding?copyCount(total)+' to add':copyCount(total);
-  button.disabled=readOnly||!valid||(!existing&&!total);
-  button.classList.toggle('removing',removing);
-  button.innerHTML=removing?'Remove from collection':existing?icon('Check',21)+'Save changes':icon('Plus',21)+'Add to collection';
+  if(button)button.disabled=readOnly||!valid||!total||!!overlay.pending;
   for(const el of sheet.querySelectorAll('.variant-row')){
     const row=copies[el.dataset.row];
     el.classList.toggle('collected',row.qty>0);
@@ -519,7 +515,6 @@ function setQuantity(i,qty){
   const row=overlay.copies[i];
   const changed=(row.qty>0)!==(qty>0);
   row.qty=qty;
-  overlay.dirty=true;
   const el=sheet.querySelector('[data-row="'+i+'"]');
   const input=el.querySelector('[data-qty]');
   if(input.valueAsNumber!==qty&&Number.isFinite(qty))input.value=qty;
@@ -532,6 +527,7 @@ function setQuantity(i,qty){
   }
   selectVariant(i);
   variantTotal();
+  editEntry();
 }
 function setCondition(i,value){
   const {copies}=overlay,row=copies[i];
@@ -544,8 +540,8 @@ function setCondition(i,value){
     if(empty){empty.condition=condition;empty.qty=1;}
     else copies.splice(+i+1,0,{variant:row.variant,title:row.title,qty:1,condition});
   }else if(conditions.includes(value))row.condition=value;
-  overlay.dirty=true;
   paintVariants();
+  editEntry();
 }
 function paintVariants(){
   $('#variant-list').innerHTML=variantRows();
@@ -593,42 +589,98 @@ function stepCard(step){
   const next=c.set.cards[c.set.cards.indexOf(c)+step];
   if(next)leaveEntry(()=>detail(next.id));
 }
-function leaveEntry(next){
-  if(!overlay?.dirty||!sheet.classList.contains('detail'))return next();
+function saveStatus(ctx,text,warning=false){
+  if(ctx!==overlay||!$('#entry-status'))return;
+  const status=$('#entry-status');
+  status.textContent=text;
+  status.classList.toggle('warning',warning);
+}
+function editEntry(){
   const ctx=overlay;
-  const canSave=!sheet.querySelector('[data-do="save"]').disabled;
+  ctx.dirty=true;
+  if(ctx.adding)return;
+  saveEntry();
+}
+async function leaveEntry(next){
+  const ctx=overlay;
+  if(!ctx||!sheet.classList.contains('detail'))return next();
+  if(ctx.pending)await ctx.pending;
+  if(ctx!==overlay||!sheet.classList.contains('detail'))return;
+  if(!ctx.dirty)return next();
+  const canSave=ctx.adding?!sheet.querySelector('[data-do="save"]').disabled:ctx.failedWrite;
   Market.stop();
-  openSheet(titlebar('Unsaved changes')+`<div class="options">
-    <p>Keep the edits to ${esc(byID.get(ctx.id).name)}?</p>
-    <button class="link" data-keep ${canSave?'':'disabled'}>Save and continue</button>
+  openSheet(titlebar(ctx.adding?'Add this scan?':'Unsaved change')+`<div class="options">
+    <p>${ctx.adding?'Add '+esc(byID.get(ctx.id).name)+' to your collection?':ctx.failedWrite?'The last change could not be saved on this device.':'Enter a whole quantity from 0 to '+Binder.maxQty+'. The previous quantity is still saved.'}</p>
+    ${canSave?'<button class="link" data-keep>'+(ctx.adding?'Add to collection':'Retry')+'</button>':''}
     <button class="danger" data-discard>Discard changes</button>
     <button data-stay>Keep editing</button></div>`,{kind:'edit-prompt'});
-  sheet.querySelector('[data-keep]').onclick=()=>{showDetail();if(saveEntry())next();};
+  sheet.querySelector('[data-keep]')?.addEventListener('click',()=>{showDetail();saveEntry();});
   sheet.querySelector('[data-discard]').onclick=next;
   sheet.querySelector('[data-stay]').onclick=showDetail;
 }
-function saveEntry() {
-  const {id,copies,adding}=overlay;
-  if(readOnly||sheet.querySelector('[data-do="save"]').disabled)return false;
-  const entries=Binder.applyVariants(state.entries,id,copies,adding);
-  if(!entries){notify('Check the quantity for each variant.',true);return false;}
-  const editing=!adding&&owned(id)>0;
-  if (!state.prices[id]&&(seedPrices[id]||byID.get(id).snapshot))state.prices[id]=priceFor(id);
-  state.entries=entries;
-  save();
-  const example=adding&&route.example;
-  let status='';
-  if(example){
-    if(route.ids[0]!==id&&HolderLearning.active){
-      status=HolderLearning.teach(example.source,id,example.pair)?' · Learned on this device':' · Could not learn from this image';
-    }
-    delete route.example;
+function saveEntry(){
+  const ctx=overlay;
+  const {id,copies,adding}=ctx;
+  if(adding&&(ctx.pending||sheet.querySelector('[data-do="save"]').disabled))return false;
+  const revision=ctx.revision=(ctx.revision||0)+1;
+  ctx.failedWrite=false;
+  if(copies.some(e=>!Number.isSafeInteger(e.qty)||e.qty<0||e.qty>Binder.maxQty)){
+    saveStatus(ctx,'');
+    return false;
   }
-  closeSheet();
-  renderKeepingScroll();
-  notify(!owned(id)?'Removed from collection':editing?'Collection updated':byID.get(id).name+' added to collection'+status);
-  if (bridge) bridge.postMessage({action:'success'}).catch(()=>{});
-  return true;
+  // Treat collection fields as absolute amounts. A single scan adds to the
+  // collection once, then becomes a normal card with its full saved totals.
+  for(const row of copies)if(row.qty&&!row.added)row.added=Date.now();
+  const rows=copies.map(e=>({...e}));
+  const owner=Account.owner;
+  saveStatus(ctx,'Saving…');
+  if(adding){
+    $('#variant-list').inert=true;
+    sheet.querySelector('[data-do="save"]').disabled=true;
+  }
+  const task=writes.then(async()=>{
+    if(readOnly||!Account.active||owner!==Account.owner)throw Error('Storage unavailable');
+    const empty=!adding&&!owned(id)&&rows.every(e=>!e.qty);
+    if(empty)return;
+    const entries=Binder.applyVariants(state.entries,id,rows,adding);
+    if(!entries)throw RangeError('Quantity limit');
+    if(!state.prices[id]&&(seedPrices[id]||byID.get(id).snapshot))state.prices[id]=priceFor(id);
+    await writeState({...state,entries});
+    state.entries=entries;
+    Account.changed();
+    if(rows.some(e=>e.variant==='auto'))resolvePrinting(id);
+  });
+  writes=task.catch(()=>{});
+  const pending=task.then(()=>{
+    if(ctx.revision!==revision||overlay!==ctx)return true;
+    ctx.dirty=false;
+    if(adding){
+      const example=route.example;
+      if(example&&route.ids[0]!==id&&HolderLearning.active){
+        notify(HolderLearning.teach(example.source,id,example.pair)?'Learned on this device':'Could not learn from this image');
+      }
+      delete route.example;
+      ctx.adding=false;
+      ctx.copies=state.entries.filter(e=>e.id===id).map(e=>({...e}));
+      $('#variant-list').inert=false;
+      sheet.querySelector('.savebar')?.remove();
+      paintPrice();
+      if(bridge)bridge.postMessage({action:'success'}).catch(()=>{});
+    }
+    saveStatus(ctx,'✓ Saved');
+    renderKeepingScroll();
+    return true;
+  },error=>{
+    if(ctx.revision!==revision||overlay!==ctx)return false;
+    ctx.dirty=true;
+    ctx.failedWrite=true;
+    if(adding){$('#variant-list').inert=false;sheet.querySelector('[data-do="save"]').disabled=false;}
+    saveStatus(ctx,error instanceof RangeError?'Check quantity':'Save failed',true);
+    if(adding)notify(error instanceof RangeError?'Check the quantity for each variant.':'Could not save on this device.',true);
+    return false;
+  }).finally(()=>{if(ctx.pending===pending)ctx.pending=null;});
+  ctx.pending=pending;
+  return pending;
 }
 function showSort() {
   openSheet(titlebar('Sort collection')+`<div class="options">${Object.entries(sortOptions).map(([id,label])=>`<button data-do="order" data-id="${id}">${label}${check(sort===id)}</button>`).join('')}
@@ -681,6 +733,14 @@ async function exportCSV(){
     a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
     a.download='A&A Card Vault.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   }
+}
+// Keep confirmation local to the view that initiated the scan. This is
+// visual feedback only, independent of the sound switch or the next scan.
+function flashMatch(target){
+  if(!target?.isConnected||document.hidden)return;
+  clearTimeout(target.flashTimer);
+  target.classList.add('scan-confirmed');
+  target.flashTimer=setTimeout(()=>target.classList.remove('scan-confirmed'),330);
 }
 function scanStatus(status) {
   const view=$('#viewfinder');
@@ -764,7 +824,7 @@ async function readCard(source,input) {
   const current=overlay={source};
   openSheet(`<div class="reading">${icon('ScanLine',48)}<h2>Reading card…</h2><p>Looking for the name and number</p><button class="link" data-do="close">Cancel</button></div>`);
   try {
-    let matches;
+    let matches,checked=false;
     if(bridge){
       const text=await bridge.postMessage({action:source,resume:Batch.hasItems()?'yes':'no'});
       if (current!==overlay) return;
@@ -772,7 +832,7 @@ async function readCard(source,input) {
       if (text===null) {if(Batch.hasItems())Batch.review();else closeSheet();return;}
       matches=Stack.recognize(text).slice(0,120);
     }else{
-      ({matches}=await Scanner.identify(input,()=>current===overlay));
+      ({matches,checked}=await Scanner.identify(input,()=>current===overlay));
       if(current!==overlay)return;
     }
     if(matches.length)ScanSound.play();
@@ -780,6 +840,7 @@ async function readCard(source,input) {
     const pair=source==='capture'&&input?.wideTray?Scanner.lesson(input):null;
     const example=pair?{source:crypto.randomUUID(),pair}:null;
     navigate({page:'results',ids:matches.map(c=>c.id),example});
+    if(checked&&matches.length)flashMatch($('#page'));
     if (matches.length) refresh([matches[0].id],false);
   } catch {
     if (current!==overlay) return;

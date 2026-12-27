@@ -64,7 +64,8 @@ globalThis.Scanner = (() => {
     const track=()=>{
       const rect=Framing.cropRect(element.videoWidth,element.videoHeight,Framing.presets.search);
       searchCtx.drawImage(element,...rect,0,0,search.width,search.height);
-      return Framing.trackTray(searchCtx.getImageData(0,0,search.width,search.height).data,search.width,search.height);
+      const previousWidth=tracker.previous?tracker.previousWidth:undefined;
+      return Framing.trackTray(searchCtx.getImageData(0,0,search.width,search.height).data,search.width,search.height,previousWidth);
     };
     const recent=new HolderFrames.RecentFrames();
     active={tracker,status,matcher,drop,recent,side:new Framing.SideMotion()};
