@@ -3,7 +3,8 @@
 // has a temporary copy in local storage until its IndexedDB transaction commits.
 // Closing the page mid-recognition can therefore resume the job from the crop.
 globalThis.Drafts=(()=>{
-  const key='cardvault.draft.v1';
+  let key='cardvault.draft.v1';
+  function scope(owner){key='cardvault.draft.v1.'+owner;}
   const slot=(id,index)=>key+'.'+id+'.'+index;
   let database;
   function photos() {
@@ -56,6 +57,7 @@ globalThis.Drafts=(()=>{
     const value=items.map(({thumb,pricing,candidates,...fields})=>({...fields,candidates:candidates?.slice(0,60)}));
     if(value.length)localStorage.setItem(key,JSON.stringify({id,items:value}));
     else localStorage.removeItem(key);
+    Account.changed();
   }
-  return {read,save,photo,stash,remove};
+  return {scope,read,save,photo,stash,remove};
 })();

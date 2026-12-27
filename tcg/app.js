@@ -16,8 +16,8 @@ const check=(on)=>on?icon('Check',19):'';
 const spotlight=Object.keys(catalog.spotlight);
 const featuredSets=['sv03.5','swsh7','sv08.5','sv08','me01','sv10'];
 const sortOptions={recent:'Recently added',price:'Highest price',value:'Highest total value',name:'Name A–Z',number:'Card number',quantity:'Most copies'};
-// Retain the original storage key so existing collections survive the rename.
-const storeKey='holostack.v1';
+// The legacy key is read only during a user-approved import.
+let storeKey;
 const seedPrices=Object.fromEntries(spotlight.map(id=>[id,quote(catalog.spotlight[id])]));
 let state={entries:[],wishlist:[],prices:{},hidden:false};
 let route={page:'home',tab:'home'}, historyStack=[], overlay=null, toastTimer;
@@ -26,18 +26,24 @@ const sheet=$('#sheet');
 let writes=Promise.resolve();
 function writeState(value) {
   const data=JSON.stringify(value);
-  return bridge?bridge.postMessage({action:'save',data}):localStorage.setItem(storeKey,data);
+  if(bridge)return bridge.postMessage({action:'save',owner:Account.owner,data});
+  try{localStorage.setItem(storeKey,data);}
+  catch(error){
+    if(error.name!=='QuotaExceededError')throw error;
+    // Quotes can be fetched again. Keep the holdings and the original import.
+    localStorage.setItem(storeKey,JSON.stringify({...value,prices:{}}));
+  }
 }
 function save() {
-  if (readOnly) return;
-  writes=writes.then(()=>writeState(state))
+  if (readOnly || !Account.active) return;
+  writes=writes.then(()=>writeState(state)).then(()=>Account.changed())
     .catch(()=>notify('Storage unavailable. Your latest changes may be lost.',true));
 }
 // Queue a single atomic write behind any in-flight preferences or prices.
 // Never mutate live holdings if the device cannot store the entire batch.
 function persistBatch(values,batchID) {
   const task=writes.then(async()=>{
-    if(readOnly)throw Error('Storage unavailable');
+    if(readOnly||!Account.active)throw Error('Storage unavailable');
     let entries=state.entries;
     for(const value of values) {
       entries=upsert(entries,value);
@@ -46,6 +52,7 @@ function persistBatch(values,batchID) {
     await writeState({...state,entries,lastBatch:batchID});
     state.lastBatch=batchID;
     state.entries=entries;
+    Account.changed();
     // A quote may have arrived while native storage was writing.
     for(const id of new Set(values.filter(v=>v.variant==='auto').map(v=>v.id)))resolvePrinting(id);
   });
@@ -53,17 +60,6 @@ function persistBatch(values,batchID) {
   return task;
 }
 async function start() {
-  try {
-    const json=bridge?await bridge.postMessage({action:'load'}):localStorage.getItem(storeKey);
-    if (json) {
-      const parsed=JSON.parse(json);
-      if (!Array.isArray(parsed.entries) || !parsed.wishlist || !parsed.prices || parsed.entries.some(e=>!byID.has(e.id))) throw Error();
-      state=parsed;
-    }
-  } catch {
-    readOnly=true;
-    notify('Could not open your saved collection. Storage is read-only.',true);
-  }
   try {await Batch.restore();}
   catch {notify('Could not open the draft on this device. Check available storage.',true);}
   render();
@@ -420,14 +416,14 @@ function showSort() {
   <button class="separate" data-do="group">Group by series and set <span class="switch ${grouped?'active':''}"></span></button></div>`);
 }
 function settings() {
-  openSheet(titlebar('Settings')+`<div class="options">
+  openSheet(titlebar('Settings')+`<div class="options">${Account.settingsBlock()}
     <button data-do="hide">Hide collection value <span class="switch ${state.hidden?'active':''}"></span></button>
     <button data-do="refresh">Refresh saved prices ${icon('RefreshCw',18)}</button>
     <button data-do="export" ${state.entries.length?'':'disabled'}>Export collection as CSV ${icon('FileDown',19)}</button>
     <h3>Card scanner</h3>
     <p>Leave Batch and Auto scan on to scan a stack. Swap cards when the count goes up. For identical copies, clear the holder briefly between cards. Draft scans and their cropped images save on this device until added or discarded. Tap Scan to resume, then Review to check matches. Use Handheld for a wider view.</p>
     <h3>Pricing &amp; privacy</h3>
-    <p>Card recognition runs on this device. Photos stay here. Card IDs are used to request prices and artwork from TCGdex. Your collection is saved ${bridge?'in this app':'in this browser'}.</p>
+    <p>Recognition runs on this device. Photos stay here. Card IDs are used to request prices and artwork from TCGdex. Your collection and recognized batch progress sync to your account.</p>
     <p>TCGplayer market prices in USD are estimates for ungraded cards. Missing prices are excluded from totals. Open a card to check the price date.</p>
     <p>English catalog · ${all.length.toLocaleString('en-US')} cards · ${sets.length} sets · ${catalog.date}. Data and images via <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a>. A&amp;A Card Vault is an independent app unaffiliated with Pokémon or TCGplayer.</p>
     </div>`);
@@ -615,4 +611,4 @@ sheet.addEventListener('click',e=>{
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)Batch.dismiss();
   }
 });
-start();
+Account.begin(start);
