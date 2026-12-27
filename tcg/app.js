@@ -35,7 +35,7 @@ function save() {
 }
 // Queue a single atomic write behind any in-flight preferences or prices.
 // Never mutate live holdings if the device cannot store the entire batch.
-function persistBatch(values) {
+function persistBatch(values,batchID) {
   const task=writes.then(async()=>{
     if(readOnly)throw Error('Storage unavailable');
     let entries=state.entries;
@@ -43,7 +43,8 @@ function persistBatch(values) {
       entries=upsert(entries,value);
       if(!state.prices[value.id]&&seedPrices[value.id])state.prices[value.id]=seedPrices[value.id];
     }
-    await writeState({...state,entries});
+    await writeState({...state,entries,lastBatch:batchID});
+    state.lastBatch=batchID;
     state.entries=entries;
     // A quote may have arrived while native storage was writing.
     for(const id of new Set(values.filter(v=>v.variant==='auto').map(v=>v.id)))resolvePrinting(id);
@@ -63,6 +64,8 @@ async function start() {
     readOnly=true;
     notify('Could not open your saved collection. Storage is read-only.',true);
   }
+  try {await Batch.restore();}
+  catch {notify('Could not open the draft on this device. Check available storage.',true);}
   render();
   refresh([...new Set([...state.entries.map(e=>e.id),...state.wishlist,...spotlight.slice(0,6)])],false);
 }
@@ -169,7 +172,7 @@ function summary() {
 }
 function home() {
   const recent=[...new Set(sorted(state.entries,state.prices,'recent').map(e=>e.id))].slice(0,9);
-  return summary()+(recent.length?section('Recently added','tab-collection')+grid(recent.map(id=>byID.get(id)),'strip'):'')+
+  return Batch.resumeButton()+summary()+(recent.length?section('Recently added','tab-collection')+grid(recent.map(id=>byID.get(id)),'strip'):'')+
     section('Card spotlight','spotlight')+grid(spotlight.slice(0,8).map(id=>byID.get(id)),'strip',true)+
     section('Popular sets','tab-sets')+setList(featuredSets.map(id=>bySet.get(id)))+
     '<p class="credits">TCGplayer market prices in USD via TCGdex</p>';
@@ -422,7 +425,7 @@ function settings() {
     <button data-do="refresh">Refresh saved prices ${icon('RefreshCw',18)}</button>
     <button data-do="export" ${state.entries.length?'':'disabled'}>Export collection as CSV ${icon('FileDown',19)}</button>
     <h3>Card scanner</h3>
-    <p>Leave Batch and Auto scan on to scan a stack. Swap cards when the count goes up. For identical copies, clear the holder briefly between cards. Tap Review to check matches and save the batch before you reload. Use Handheld for a wider view.</p>
+    <p>Leave Batch and Auto scan on to scan a stack. Swap cards when the count goes up. For identical copies, clear the holder briefly between cards. Draft scans and their cropped images save on this device until added or discarded. Tap Scan to resume, then Review to check matches. Use Handheld for a wider view.</p>
     <h3>Pricing &amp; privacy</h3>
     <p>Card recognition runs on this device. Photos stay here. Card IDs are used to request prices and artwork from TCGdex. Your collection is saved ${bridge?'in this app':'in this browser'}.</p>
     <p>TCGplayer market prices in USD are estimates for ungraded cards. Missing prices are excluded from totals. Open a card to check the price date.</p>
@@ -449,7 +452,7 @@ function scanStatus(status) {
   if(!view || !$('#scan-status'))return;
   const found=status==='steady'||status==='swap';
   view.classList.toggle('detected',found);
-  const label=status==='busy'?'Processing scans… leave the next card in place':
+  const label=status==='busy'?(Batch.saved()?'Processing scans… leave the next card in place':'Review batch to retry autosave'):
     status==='swap'?'Captured · Swap cards now':found?(state.autoScan===false?'Card detected':'Hold still… scanning automatically'):
     (state.scanMode==='handheld'?'Fit the whole card inside the guide':'Place one card in the holder');
   if($('#scan-status').textContent!==label) $('#scan-status').textContent=label;
@@ -476,7 +479,7 @@ function scan(resume=false) {
   if (bridge) { readCard('camera');return; }
   openSheet(titlebar('Scan cards')+`<div class="scanbody">
     <div class="segmented" aria-label="Camera framing">
-      <button data-do="mode" data-id="holder">Holder · 2.8×</button>
+      <button data-do="mode" data-id="holder">Fixed · 2.8×</button>
       <button data-do="mode" data-id="handheld">Handheld · 1×</button>
     </div>
     <div id="viewfinder"><video muted autoplay playsinline></video><div class="guide"></div><p>Starting camera…</p></div>
@@ -485,10 +488,12 @@ function scan(resume=false) {
       <button role="switch" id="auto-scan" data-do="auto">Auto scan<span class="switch"></span></button>
       <button role="switch" id="batch-mode" data-do="batch-toggle">Batch<span class="switch"></span></button>
     </div>
+    <div class="camera-bottom">
     <button hidden id="batch-review" data-do="batch-review" aria-live="polite"></button>
     <div class="scan-actions">${primary('capture','Capture now','Camera')}
     <button data-do="photo" class="secondary">${icon('Images',20)}Choose photo</button></div>
-    <button class="link center" id="scan-links" data-do="find">Search manually</button></div>`,{kind:'scanner'});
+    <button class="link center" id="scan-links" data-do="find">Search manually</button>
+    <small id="draft-state" role="status"></small></div></div>`,{kind:'scanner'});
   const view=$('#viewfinder');
   const shutter=sheet.querySelector('[data-do="capture"]');
   shutter.disabled=true;

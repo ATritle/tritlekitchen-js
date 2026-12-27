@@ -16,7 +16,7 @@ globalThis.Framing=(()=>{
     return [left+width*(box.x-box.width/2),top+height*(box.y-box.height/2),width*box.width,height*box.height];
   }
   function zoom(box) {
-    const scale=Math.max(1,.89/Math.max(box.width,box.height));
+    const scale=box===presets.holder?2.8:Math.max(1,.89/Math.max(box.width,box.height));
     const offset=v=>clamp((.5-v)*scale,(1-scale)/2,(scale-1)/2);
     return {scale,dx:offset(box.x),dy:offset(box.y)};
   }
@@ -145,6 +145,36 @@ globalThis.Framing=(()=>{
     if(sq/sample.length-(sum/sample.length)**2<185 || detail<36 || titleDetail<6) return null;
     return {box:winner,sample};
   }
+  // The tray has known geometry. Inspect only its interior, even if the border
+  // blends into a sleeve. Look for print at multiple heights and use local
+  // contrast so a shadow, an empty holder or a partial insertion isn't enough.
+  function inspectHolder(rgba) {
+    const sample=new Uint8Array(20*28);
+    const gray=i=>(rgba[i]*3+rgba[i+1]*6+rgba[i+2])*.1;
+    let sum=0,sq=0,detail=0,top=0,bottom=0,left=0,right=0;
+    for(let y=0;y<28;y++) for(let x=0;x<20;x++) {
+      const cx=Math.round((.05+(x+.5)*.045)*W);
+      const cy=Math.round((.035+(y+.5)*.93/28)*H);
+      let mean=0,edges=0;
+      for(let dy=-4;dy<=4;dy+=4)for(let dx=-4;dx<=4;dx+=4) {
+        const i=4*((cy+dy)*W+cx+dx);
+        const value=gray(i);
+        mean+=value;sum+=value;sq+=value*value;
+        if(Math.abs(gray(i-12)-gray(i+12))+Math.abs(gray(i-12*W)-gray(i+12*W))>25)edges++;
+      }
+      sample[20*y+x]=Math.round(mean/9);
+      detail+=edges;
+      if(y<6)top+=edges;
+      if(y>=21)bottom+=edges;
+      if(x<7)left+=edges;
+      if(x>=13)right+=edges;
+    }
+    if(detail<50)return null;
+    const n=sample.length*9;
+    if(sq/n-(sum/n)**2<185 || detail<185 || top<28 || bottom<24 || left<32 || right<32)
+      return {uncertain:true};
+    return {box:presets.holder,sample};
+  }
   class SteadyCard {
     reset(){this.first=null;this.fired=false;}
     update(frame,time) {
@@ -209,6 +239,6 @@ globalThis.Framing=(()=>{
     }
     get waitingForSwap(){return !!this.previous && !this.hold.first;}
   }
-  return {W,H,presets,viewport,cropRect,zoom,detect,SteadyCard,BatchTracker};
+  return {W,H,presets,viewport,cropRect,zoom,detect,inspectHolder,SteadyCard,BatchTracker};
 })();
 

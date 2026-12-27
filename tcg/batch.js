@@ -7,15 +7,102 @@ globalThis.Batch=(()=>{
   let serial=0,busy=false,editing,reviewY=0;
   const enabled=()=>items.length>0 || state.batchScan!==false;
   const waiting=()=>items.filter(x=>x.pending).length;
-  const hasRoom=()=>waiting()<8;
+  const hasRoom=()=>saved() && waiting()<8;
   const current=item=>items.includes(item);
   const variantOf=item=>item.variant || (priceFor(item.id)?preferred(priceFor(item.id)):'auto');
   const qty=()=>items.reduce((n,e)=>n+e.qty,0);
+  let batchID=null,saveError=false;
+  const missingPhotos=new Set();
+  function saved() {return !saveError&&!missingPhotos.size;}
+  function saveStatus(){
+    const el=$('#draft-state');
+    if(el){
+      el.classList.toggle('warning',!saved());
+      el.textContent=saved()?'Saved on this device':'Autosave failed · Review before closing';
+    }
+    const status=$('#draft-note');
+    if(status){
+      status.classList.toggle('warning',!saved());
+      status.textContent=saved()?'Saved on this device. Check the set, number and printing before adding.':
+        'Some changes could not be saved on this device. Keep this screen open and retry.';
+    }
+    const retry=$('#draft-retry');
+    if(retry)retry.hidden=saved();
+  }
+  function checkpoint() {
+    try {Drafts.save(batchID,items);saveError=false;}
+    catch {saveError=true;}
+    saveStatus();
+  }
+  function storePhoto(item) {
+    const done=()=>{
+      missingPhotos.delete(item);
+      saveStatus();
+      if($('#viewfinder')&&current(item))controls();
+    };
+    if(!Drafts.stash(batchID,item,done))missingPhotos.add(item);
+    else done();
+    saveStatus();
+  }
+  function clearBatch(committed=false){
+    const keys=items.map(item=>item.key);
+    try{Drafts.save(batchID,[]);}
+    catch{if(!committed){saveError=true;review();return false;}}
+    Drafts.remove(batchID,keys);
+    items.length=0;
+    batchID=null;
+    saveError=false;
+    missingPhotos.clear();
+    return true;
+  }
+  async function recover(item) {
+    if(!item.thumb)return resolved(item,[],false);
+    try {
+      if(bridge) {
+        const text=await bridge.postMessage({action:'reread',data:item.thumb.split(',')[1]});
+        resolved(item,Stack.recognize(text).slice(0,120),false);
+        return;
+      }
+      const img=new Image();
+      img.src=item.thumb;
+      await img.decode();
+      if(!current(item))return;
+      const image=document.createElement('canvas');
+      image.width=img.width;image.height=img.height;
+      image.getContext('2d').drawImage(img,0,0);
+      await identify(item,image);
+    }catch{resolved(item,[],false);}
+  }
+  async function restore() {
+    const draft=Drafts.read();
+    if(!draft)return;
+    if(!draft.id || !Array.isArray(draft.items))throw Error('Invalid draft');
+    if(draft.id===state.lastBatch){
+      Drafts.save(draft.id,[]);
+      Drafts.remove(draft.id,draft.items.map(item=>item.key));
+      return;
+    }
+    batchID=draft.id;
+    for(const item of draft.items){
+      if(!Number.isSafeInteger(item.key)||!Number.isSafeInteger(item.qty)||item.qty<1)throw Error('Invalid scan');
+      serial=Math.max(serial,item.key);
+      item.candidates=(item.candidates||[]).filter(id=>byID.has(id));
+      if(!byID.has(item.id))item.id=undefined;
+      items.push(item);
+    }
+    await Promise.all(items.map(async item=>{item.thumb=await Drafts.photo(batchID,item.key);}));
+    for(const item of items)if(item.pending)recover(item);
+  }
+  function resumeButton(){
+    if(!items.length)return '';
+    return `<button class="resume-batch" data-do="scan">${icon('Layers3',22)}
+      <span>Resume batch<small>${count(items.length,'scan')} · ${saved()?'Saved on this device':'Check autosave'}</small></span>${icon('ChevronRight',19)}</button>`;
+  }
   function preview(image) {
     const small=document.createElement('canvas');
-    small.width=225;small.height=Math.round(image.height*225/image.width);
+    small.width=Math.min(380,image.width);small.height=Math.round(image.height*small.width/image.width);
     small.getContext('2d').drawImage(image,0,0,small.width,small.height);
-    const data=small.toDataURL('image/jpeg',.84);
+    const data=small.toDataURL('image/jpeg',.92);
     small.width=small.height=0;
     return data;
   }
@@ -26,7 +113,7 @@ globalThis.Batch=(()=>{
     btn.hidden=!last;
     if(last) {
       const n=waiting();
-      btn.innerHTML=`<img src="${last.thumb}" alt=""><span>${count(items.length,'scan')}<small>${n?n+' processing':last.id?esc(byID.get(last.id).name):'Match needed'}</small></span>
+      btn.innerHTML=`${last.thumb?`<img src="${last.thumb}" alt="">`:icon("Layers3")}<span>${count(items.length,'scan')}<small>${n?n+' processing':last.id?esc(byID.get(last.id).name):'Match needed'}</small></span>
       <b>Review ${icon('ChevronRight',17)}</b>`;
     }
     const toggle=$('#batch-mode');
@@ -38,6 +125,7 @@ globalThis.Batch=(()=>{
     sheet.classList.toggle('has-batch',!!last);
     const links=$('#scan-links');
     if(links) links.hidden=!!last;
+    saveStatus();
   }
   function update(item) {
     if(!current(item))return;
@@ -56,9 +144,12 @@ globalThis.Batch=(()=>{
       update(item);
     });
   }
-  function create(thumb) {
-    const item={key:++serial,thumb,pending:true,condition:conditions[0],qty:1};
+  function create(thumb,token) {
+    if(!batchID)batchID=crypto.randomUUID();
+    const item={key:++serial,thumb,token,pending:true,condition:conditions[0],qty:1};
     items.push(item);
+    storePhoto(item);
+    checkpoint();
     controls();
     return item;
   }
@@ -68,12 +159,16 @@ globalThis.Batch=(()=>{
     item.candidates=matches.map(c=>c.id);
     item.id=item.candidates[0];
     item.confirmed=confirmed;
+    checkpoint();
     requestPrice(item);
     update(item);
   }
   async function capture(image) {
     if(!image || !hasRoom())return;
     const item=create(preview(image));
+    return identify(item,image);
+  }
+  async function identify(item,image) {
     try {
       const text=await Scanner.read(image,()=>current(item));
       if(!current(item)) return;
@@ -83,11 +178,13 @@ globalThis.Batch=(()=>{
     } catch {resolved(item,[],false);}
     finally {image.width=image.height=0;}
   }
+  function nativeScan({token,thumb,text}) {
+    const found=token&&items.find(i=>i.token===token);
+    const item=found||create('data:image/jpeg;base64,'+thumb,token);
+    if(text!==undefined && item.pending)resolved(item,Stack.recognize(text).slice(0,120),false);
+  }
   function native(results) {
-    for(const {thumb,text} of results) {
-      const matches=Stack.recognize(text).slice(0,120);
-      resolved(create('data:image/jpeg;base64,'+thumb),matches,false);
-    }
+    for(const result of results)nativeScan(result);
     if(items.length)review();
     else closeSheet();
   }
@@ -99,7 +196,7 @@ globalThis.Batch=(()=>{
     const action=pending?'':`data-do="batch-match" data-id="${key}"`;
     return `<article class="batch-row" id="scan-${key}" data-key="${key}">
       <div class="row"><button ${action} class="batch-match" ${pending?'disabled':''}>
-        <img class="shot" src="${thumb}" alt="Your scan">
+        ${thumb?`<img class="shot" src="${thumb}" alt="Your scan">`:'' }
         ${c?cardImage(c):''}
         <span class="batch-info"><strong>${c?esc(c.name):pending?'Reading card…':'Find a match'}</strong>
         <small>${meta}</small>
@@ -135,9 +232,11 @@ globalThis.Batch=(()=>{
     openSheet(titlebar('Review batch')+`<div class="batch-body">
       <div class="row batch-tools"><button class="link" data-do="batch-more">${icon('ScanLine',17)}Scan more</button>
         <button class="link" data-do="batch-clear">Discard batch</button></div>
-      <small>Compare each scan with its match. Check the set, number and printing before adding.</small>
+      <small id="draft-note"></small><button class="link" id="draft-retry" data-do="batch-retry" hidden>Retry autosave</button>
       <div id="batch-list">${items.map(reviewRow).join('')}</div></div>
       <div class="savebar" id="batch-footer"></div>`,{kind:'batch-sheet'});
+    saveStatus();
+    for(const i of items)if(i.id&&!i.pricing&&!priceFor(i.id))requestPrice(i);
     footer();
     sheet.scrollTop=y;
   }
@@ -152,7 +251,7 @@ globalThis.Batch=(()=>{
     reviewY=sheet.scrollTop;
     editing=item;
     openSheet(`<div class="bar">${round('batch-back','Back to batch','ChevronLeft')}<h2>Choose match</h2></div>
-      <div class="batch-body"><img class="compare-shot" src="${item.thumb}" alt="Your scan">
+      <div class="batch-body">${item.thumb?`<img class="compare-shot" src="${item.thumb}" alt="Your scan">`:''}
       <label class="search">${icon('Search',19)}<input type="search" id="batch-query" placeholder="Card name or number" autocomplete="off"></label>
       <div id="batch-options"></div></div>`,{kind:'batch-choices'});
     choices();
@@ -169,8 +268,8 @@ globalThis.Batch=(()=>{
         const variant=variantOf(i);
         return {id:i.id,variant,condition:i.condition,qty:i.qty,added:Date.now(),
           title:variant==='auto'?'Auto · awaiting price':quoteFor(i.id,variant)?.title||i.title||Stack.label(variant)};
-      }));
-      items.length=0;
+      }),batchID);
+      clearBatch(true);
     } catch {
       target.innerHTML='<p role="alert">Couldn’t save. Your batch is still here.</p>'+primary('batch-save','Try again');
       return;
@@ -185,7 +284,8 @@ globalThis.Batch=(()=>{
     if(editing){review(reviewY);return;}
     if($('#batch-discard') || ($('#viewfinder')&&items.length)) {review();return;}
     closeSheet();
-    if(items.length)notify('Batch kept until you reload. Tap Scan to review.');
+    if(route.page==='home')renderKeepingScroll();
+    if(items.length)notify(saved()?'Batch saved. Tap Scan to resume.':'Autosave unavailable. Review before closing.',!saved());
   }
   sheet.addEventListener('input',e=>{if(e.target.id==='batch-query') choices();});
   sheet.addEventListener('change',e=>{
@@ -194,6 +294,7 @@ globalThis.Batch=(()=>{
     const item=items.find(x=>x.key===+e.target.closest('.batch-row').dataset.key);
     item[field]=e.target.value;
     if(field==='variant') item.title=e.target.selectedOptions[0].text;
+    checkpoint();
     update(item);
   });
   sheet.addEventListener('click',e=>{
@@ -205,15 +306,22 @@ globalThis.Batch=(()=>{
       case 'batch-toggle':state.batchScan=!enabled();cameraPreferences();save();break;
       case 'batch-review':case 'batch-keep':review();break;
       case 'batch-more':scan(true);break;
+      case 'batch-retry':
+        for(const entry of [...missingPhotos])storePhoto(entry);
+        checkpoint();break;
       case 'batch-save':commit();break;
       case 'batch-clear':
         openSheet(titlebar('Discard this batch?')+`<div id="batch-discard" class="options">
-          <p>This removes ${count(items.length,'unsaved scan')}. Your collection stays unchanged.</p>
+          <p>This removes ${count(items.length,'scan')}. Your collection stays unchanged.</p>
           <button class="danger" data-do="batch-confirm">Discard batch</button><button data-do="batch-keep">Keep reviewing</button></div>`);break;
-      case 'batch-confirm':items.length=0;closeSheet();break;
+      case 'batch-confirm':if(clearBatch()){closeSheet();renderKeepingScroll();}break;
       case 'batch-remove':
+        if(items.length===1){if(clearBatch()){closeSheet();renderKeepingScroll();}break;}
         items.splice(items.indexOf(item),1);
-        if(!items.length){closeSheet();break;}
+        missingPhotos.delete(item);
+        checkpoint();
+        if(!saveError)Drafts.remove(batchID,[item.key]);
+        if(route.page==='home')renderKeepingScroll();
         $('#scan-'+id).remove();footer();break;
       case 'batch-match':change(item);break;
       case 'batch-back':review(reviewY);break;
@@ -226,10 +334,11 @@ globalThis.Batch=(()=>{
           requestPrice(editing);
         }
         editing.confirmed=true;
+        checkpoint();
         review(reviewY);break;
-      case 'batch-plus':item.qty++;update(item);break;
-      case 'batch-minus':item.qty=Math.max(1,item.qty-1);update(item);break;
+      case 'batch-plus':item.qty++;checkpoint();update(item);break;
+      case 'batch-minus':item.qty=Math.max(1,item.qty-1);checkpoint();update(item);break;
     }
   });
-  return {enabled,controls,hasRoom,capture,native,review,dismiss,hasItems:()=>items.length>0};
+  return {enabled,controls,hasRoom,capture,native,nativeScan,restore,saved,resumeButton,review,dismiss,hasItems:()=>items.length>0};
 })();

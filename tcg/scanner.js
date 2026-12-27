@@ -11,11 +11,10 @@ globalThis.Scanner = (() => {
     video=null;
     active=null;
   }
-  // The preview zoom is digital. Keep the sensor wide for edge detection and
-  // take the OCR image directly from its original pixels at the detected box.
-  function frame(box) {
+  // The holder preview and the captured pixels always use the same preset.
+  function transform(box) {
     const {scale,dx,dy}=Framing.zoom(box);
-    video.style.transform='translate('+100*dx+'%,'+100*dy+'%) scale('+scale+')';
+    return 'translate('+100*dx+'%,'+100*dy+'%) scale('+scale+')';
   }
   function configure(mode,auto,batch=false) {
     if(!active) return;
@@ -23,12 +22,13 @@ globalThis.Scanner = (() => {
     Object.assign(active,{mode,auto,batch,box:null,current:null});
     if(changed) active.tracker.reset();
     else active.tracker.hold.reset();
-    frame(Framing.presets[mode]);
+    video.style.transform=transform(Framing.presets[mode]);
     active.status('waiting');
   }
   async function start(element,{mode,auto,batch,status,onCapture,canCapture=()=>true}) {
     stop();
     const token=generation;
+    element.style.transform=transform(Framing.presets[mode]);
     warm().catch(()=>{}); // Start the worker while the camera opens.
     // Use the same lens and field of view as the original holder calibration.
     const input=await navigator.mediaDevices.getUserMedia({video:{
@@ -59,17 +59,27 @@ globalThis.Scanner = (() => {
       if(lastTime===element.currentTime) return;
       lastTime=element.currentTime;
       const w=sample.width,h=sample.height;
-      ctx.drawImage(element,...Framing.viewport(element.videoWidth,element.videoHeight),0,0,w,h);
-      const result=Framing.detect(ctx.getImageData(0,0,w,h).data,active.mode);
+      const holder=active.mode==='holder';
+      const area=holder?Framing.cropRect(element.videoWidth,element.videoHeight,Framing.presets.holder)
+                       :Framing.viewport(element.videoWidth,element.videoHeight);
+      ctx.drawImage(element,...area,0,0,w,h);
+      const pixels=ctx.getImageData(0,0,w,h).data;
+      const result=holder?Framing.inspectHolder(pixels):Framing.detect(pixels,'handheld');
+      if(result?.uncertain) {
+        // Blur or glare interrupts the hold, but is not proof of card removal.
+        tracker.hold.reset();
+        status(tracker.waitingForSwap?'swap':'waiting');
+        return;
+      }
       active.current=result;
-      if(result) {
-        misses=0;
-        active.box=result.box;
-        frame(result.box);
-      } else {
-        if(++misses>=3 && active.box){
+      if(!holder) {
+        if(result) {
+          misses=0;
+          active.box=result.box;
+          video.style.transform=transform(result.box);
+        } else if(++misses>=3 && active.box) {
           active.box=null;
-          frame(Framing.presets[active.mode]);
+          video.style.transform=transform(Framing.presets.handheld);
         }
       }
       if(active.batch && !canCapture()) {
@@ -106,7 +116,7 @@ globalThis.Scanner = (() => {
     if(!video?.videoWidth || !active) return null;
     const canvas=document.createElement('canvas');
     const w=video.videoWidth, h=video.videoHeight;
-    const rect=active.box || (active.mode==='holder'? Framing.presets.holder:null);
+    const rect=active.mode==='holder'?Framing.presets.holder:active.box;
     const source=rect?Framing.cropRect(w,h,rect):Framing.viewport(w,h);
     canvas.width=Math.round(source[2]);
     canvas.height=Math.round(source[3]);
