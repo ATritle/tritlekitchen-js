@@ -111,6 +111,22 @@ globalThis.Batch=(()=>{
     small.width=small.height=0;
     return data;
   }
+  // Store only the verdict and its small evidence flags with the local
+  // draft. The existing account sync carries the selected variant.
+  const origins={catalog:'Only finish listed',code:'Set code',reflection:'Reflections',review:'Check finish'};
+  function estimate(item){
+    if(!item.inspectFinish||!item.id||item.finishSource==='manual')return;
+    const pick=CardFinish.decide(item.id,priceFor(item.id),item.finishEvidence);
+    item.variant=pick.variant;
+    item.title=pick.title;
+    item.finishSource=pick.source;
+  }
+  function finishNote(item){
+    if(!item.id||item.pending)return '';
+    if(item.variant==='unknown')return 'Check finish';
+    const origin=origins[item.finishSource];
+    return origin?origin+' · '+item.title:'';
+  }
   function controls(){
     const btn=$('#batch-review');
     if(!btn) return;
@@ -118,7 +134,9 @@ globalThis.Batch=(()=>{
     btn.hidden=!last;
     if(last) {
       const n=waiting();
-      btn.innerHTML=`${last.thumb?`<img src="${last.thumb}" alt="">`:icon("Layers3")}<span>${count(items.length,'scan')}<small>${n?n+' processing':last.id?esc(byID.get(last.id).name):'Match needed'}</small></span>
+      const finish=last.finishSource?(last.variant==='unknown'?'Check finish':last.title):'';
+      const info=last.id?[byID.get(last.id).name,finish].filter(Boolean).join(' · '):'Match needed';
+      btn.innerHTML=`${last.thumb?`<img src="${last.thumb}" alt="">`:icon("Layers3")}<span>${count(items.length,'scan')}<small>${n?n+' processing':esc(info)}</small></span>
       <b>Review ${icon('ChevronRight',17)}</b>`;
     }
     const toggle=$('#batch-mode');
@@ -146,12 +164,17 @@ globalThis.Batch=(()=>{
     fetchPrice(id).catch(()=>{}).finally(()=>{
       if(!current(item)||id!==item.id)return;
       item.pricing=false;
+      if(item.inspectFinish&&item.finishSource!=='manual'){
+        const prior=item.variant;
+        estimate(item);
+        if(item.variant!==prior)checkpoint();
+      }
       update(item);
     });
   }
-  function create(thumb,token,wideTray=false,setHint=null,tight=false) {
+  function create(thumb,token,wideTray=false,setHint=null,tight=false,inspectFinish=false) {
     if(!batchID)batchID=crypto.randomUUID();
-    const item={key:++serial,thumb,token,wideTray,setHint,tight,pending:true,condition:conditions[0],qty:1};
+    const item={key:++serial,thumb,token,wideTray,setHint,tight,inspectFinish,pending:true,condition:conditions[0],qty:1};
     items.push(item);
     storePhoto(item);
     checkpoint();
@@ -164,13 +187,14 @@ globalThis.Batch=(()=>{
     item.candidates=matches.map(c=>c.id);
     item.id=item.candidates[0];
     item.confirmed=confirmed;
+    estimate(item);
     checkpoint();
     requestPrice(item);
     update(item);
   }
   async function capture(image) {
     if(!image || !hasRoom())return;
-    const item=create(preview(image),undefined,!!image.wideTray,image.setHint,!!image.tight);
+    const item=create(preview(image),undefined,!!image.wideTray,image.setHint,!!image.tight,!!image.inspectFinish);
     return identify(item,image);
   }
   async function identify(item,image,sound=true) {
@@ -180,6 +204,10 @@ globalThis.Batch=(()=>{
       if(!current(item))return;
       if(learned)notes.set(item,'Matched from your corrections');
       else if(evidence)notes.set(item,evidence);
+      if(item.inspectFinish){
+        try{item.finishEvidence=CardFinish.inspect(image,matches[0],checked);}
+        catch{item.finishEvidence=null;} // Still keep the identified card.
+      }
       resolved(item,matches,checked);
       if(sound&&item.id&&saved()){
         ScanSound.play();
@@ -204,7 +232,8 @@ globalThis.Batch=(()=>{
   function reviewRow(item) {
     const {key,id,thumb,pending,condition,qty}=item;
     const c=byID.get(id),q=priceFor(id),k=variantOf(item);
-    const p=q?.variants[k],variants=printingOptions(q,k,k==='auto'?'Auto':item.title);
+    const p=q?.variants[k],variants={...Binder.options(id),...printingOptions(q,k,k==='auto'?'Auto':item.title)};
+    const finish=finishNote(item);
     const meta=c?esc([displayCode(c.set),number(c),c.set.name].filter(Boolean).join(' · ')):pending?'You can keep scanning':'Search by name or number';
     const action=pending?'':`data-do="batch-match" data-id="${key}"`;
     return `<article class="batch-row" id="scan-${key}" data-key="${key}">
@@ -213,13 +242,14 @@ globalThis.Batch=(()=>{
         ${c?cardImage(c):''}
         <span class="batch-info"><strong>${c?esc(c.name):pending?'Reading card…':'Find a match'}</strong>
         <small>${meta}</small>
+        ${finish?`<small class="finish-note ${item.variant==='unknown'?'check':''}">${esc(finish)}</small>`:''}
         ${notes.has(item)?`<small role="status">${esc(notes.get(item))}</small>`:''}
         ${!pending?`<span class="link">${c?(item.confirmed?'Change match':'Check match'):'Search'} ${icon('ChevronRight',13)}</span>`:''}</span>
       </button>
       <div class="batch-side"><button class="round plain" data-do="batch-remove" data-id="${key}" aria-label="Remove scan">${icon('Trash2',18)}</button>
       <b>${p?.market!=null?money(p.market*qty):item.pricing?'…':'—'}</b></div></div>
       ${c?`<div class="batch-fields">
-        <select aria-label="Printing" data-field="variant">${Object.entries(variants).map(([v,o])=>`<option value="${esc(v)}" ${v===k?'selected':''}>${esc(o.title)}</option>`).join('')}</select>
+        <select aria-label="Variant" data-field="variant">${Object.entries(variants).map(([v,o])=>`<option value="${esc(v)}" ${v===k?'selected':''}>${esc(o.title)}</option>`).join('')}</select>
         <select aria-label="Condition" data-field="condition">${conditions.map(s=>`<option ${s===condition?'selected':''}>${s}</option>`).join('')}</select>
         <div class="stepper"><button data-id="${key}" data-do="batch-minus" aria-label="Decrease quantity" ${qty===1?'disabled':''}>${icon('Minus',15)}</button>
         <output>${qty}</output><button data-id="${key}" data-do="batch-plus" aria-label="Increase quantity">${icon('Plus',15)}</button></div>
@@ -229,6 +259,7 @@ globalThis.Batch=(()=>{
     const target=$('#batch-footer');
     if(!target || busy)return;
     const loading=waiting(),unresolved=items.filter(i=>!i.id&&!i.pending).length;
+    const checks=items.filter(i=>i.id&&i.variant==='unknown'&&i.finishSource!=='manual').length;
     let amount=0,priced=0;
     for(const i of items){
       const value=quoteFor(i.id,variantOf(i))?.market;
@@ -236,8 +267,9 @@ globalThis.Batch=(()=>{
     }
     const status=readOnly?'Collection storage unavailable':loading?'Reading '+count(loading,'scan')+'…':unresolved?'Match or remove '+count(unresolved,'scan'):
       (priced?money(amount)+' market value':'No prices yet')+(priced<qty()?' · '+(qty()-priced)+' unpriced':'');
-    target.innerHTML=`<p role="status">${status}</p>`+primary('batch-save','Add '+count(qty(),'card')+' to collection','Layers3');
-    target.querySelector('button').disabled=!!(readOnly||loading||unresolved||!items.length);
+    const review=checks&&!loading&&!unresolved?` · <button data-do="batch-finish">Check ${count(checks,'finish','finishes')}</button>`:'';
+    target.innerHTML=`<p role="status">${status}${review}</p>`+primary('batch-save','Add '+count(qty(),'card')+' to collection','Layers3');
+    target.querySelector('[data-do=batch-save]').disabled=!!(readOnly||loading||unresolved||!items.length);
   }
   function review(y=0) {
     Scanner.stop();
@@ -324,7 +356,11 @@ globalThis.Batch=(()=>{
     if(!field)return;
     const item=items.find(x=>x.key===+e.target.closest('.batch-row').dataset.key);
     item[field]=e.target.value;
-    if(field==='variant') item.title=e.target.selectedOptions[0].text;
+    if(field==='variant'){
+      item.title=e.target.selectedOptions[0].text;
+      item.finishSource='manual';
+      delete item.finishEvidence;
+    }
     checkpoint();
     update(item);
   });
@@ -340,6 +376,13 @@ globalThis.Batch=(()=>{
       case 'batch-retry':
         for(const entry of [...missingPhotos])storePhoto(entry);
         checkpoint();break;
+      case 'batch-finish':{
+        const next=items.find(i=>i.id&&i.variant==='unknown'&&i.finishSource!=='manual');
+        const field=next&&sheet.querySelector('#scan-'+next.key+' [data-field=variant]');
+        field?.scrollIntoView({block:'center'});
+        field?.focus({preventScroll:true});
+        break;
+      }
       case 'batch-save':commit();break;
       case 'batch-clear':
         openSheet(titlebar('Discard this batch?')+`<div id="batch-discard" class="options">
@@ -361,6 +404,10 @@ globalThis.Batch=(()=>{
           correct(editing,id);
           editing.id=id;
           editing.variant=editing.title=undefined;
+          editing.finishSource=undefined;
+          // No evidence from the old identity can follow a correction.
+          editing.finishEvidence={};
+          estimate(editing);
           if(!editing.candidates.includes(id))editing.candidates.unshift(id);
           editing.pricing=false;
           requestPrice(editing);

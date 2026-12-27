@@ -297,6 +297,8 @@ input::placeholder{color:#939fb9}
 .batch-info{min-width:0;margin-left:4px;flex:1}
 .batch-info strong{display:block;font-size:16px;line-height:1.15;overflow-wrap:anywhere}
 .batch-info small{display:block;margin-top:3px;font-size:12px;line-height:1.25}
+.batch-info .finish-note{color:#9edecf;font-weight:600}
+.batch-info .finish-note.check{color:#ffca83}
 .batch-info .link{display:flex;align-items:center;min-height:22px;font-size:13px;margin-top:3px}
 .batch-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;align-self:stretch;justify-content:space-between}
 .batch-side .round{color:var(--muted);margin:-7px -8px 0 0}
@@ -308,6 +310,7 @@ input::placeholder{color:#939fb9}
 .batch-fields output{min-width:14px;text-align:center}
 #batch-footer{z-index:1;padding-top:9px}
 #batch-footer p{font-size:13px;text-align:center;font-weight:600;margin:0 0 8px;color:var(--muted)}
+#batch-footer [data-do=batch-finish]{color:#ffca83;text-decoration:underline;text-underline-offset:3px;font-size:inherit;font-weight:inherit}
 #batch-footer p[role=alert]{color:#ff8a9f}
 .batch-choices .bar{justify-content:flex-start}
 .batch-choices .search{position:sticky;top:63px;z-index:1}
@@ -431,7 +434,46 @@ input::placeholder{color:#939fb9}
 .step-card.prev{left:10px}
 .step-card.next{right:10px}
 .step-card:disabled{opacity:.28}
-.position{position:absolute;bottom:9px;color:#cbd3f3;font-size:12px;font-weight:600}
+.detail-caption{position:absolute;bottom:9px;display:flex;align-items:center;gap:9px;max-width:96%;font-size:12px;font-weight:600;color:#cbd3f3}
+.position{white-space:nowrap}
+#finish-preview{color:#def5ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#finish-preview:not(:empty){padding-left:9px;border-left:1px solid #859bd975}
+.enlarge .art{--panel:inset(12.7% 7.8% 48.5% round 1%);--outside:polygon(3.3% 2.4%,96.7% 2.4%,96.7% 97.6%,3.3% 97.6%,3.3% 2.4%,7.8% 12.7%,7.8% 51.5%,92.2% 51.5%,92.2% 12.7%,7.8% 12.7%)}
+.enlarge .art[data-frame=early]{--panel:inset(11.5% 9% 48% round 1%);--outside:polygon(4% 3%,96% 3%,96% 97%,4% 97%,4% 3%,9% 11.5%,9% 52%,91% 52%,91% 11.5%,9% 11.5%)}
+.enlarge .art[data-finish=holo]{--shine-area:var(--panel)}
+.enlarge .art[data-finish=reverse]{--shine-area:var(--outside)}
+.enlarge .art[data-finish=full]{--shine-area:inset(1.4% 2% round 3%)}
+.enlarge .art[data-finish]:not([data-finish=plain]):has(img)::before,
+.enlarge .art[data-finish]:not([data-finish=plain]):has(img)::after{
+  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  -webkit-clip-path:var(--shine-area);clip-path:var(--shine-area);
+}
+.enlarge .art::before{
+  background:repeating-linear-gradient(117deg,#4ad4fa 0%,#9688ff 7%,#ff84b5 13%,#fff199 20%,#6ef6cd 26%,#4ad4fa 31%);
+  background-size:180% 150%;background-position:36% 45%;mix-blend-mode:color;opacity:.55;
+  animation:foil-shift 6s ease-in-out infinite alternate;
+}
+.enlarge .art::after{
+  background:linear-gradient(115deg,transparent 31%,#fff5 39%,#fff9 41%,#fff1 45%,transparent 50%),
+    radial-gradient(circle at 18% 33%,#fffd .65px,transparent 1.4px) 0 0/11% 9%,
+    radial-gradient(circle at 70% 15%,#fff9 1px,transparent 2px) 0 0/17% 13%,
+    repeating-linear-gradient(96deg,#bfffff30 0 1px,transparent 1px 4px, #fff1 4px 6px, transparent 6px 13px);
+  background-size:240% 100%,11% 9%,17% 13%,100% 100%;mix-blend-mode:screen;opacity:.58;
+  animation:foil-glint 4.5s ease-in-out infinite alternate;
+}
+.enlarge .art[data-finish=full]::before{opacity:.35}
+.enlarge .art[data-finish=full]::after{opacity:.42}
+.enlarge .art[data-finish=reverse]::before{opacity:.46;animation-direction:alternate-reverse}
+.enlarge .art[data-finish=reverse]::after{
+  background:linear-gradient(125deg,transparent 32%,#fff2 39%,#fffb 42%,#8affff22 54%,transparent 60%) 0 0/240% 100%,
+    linear-gradient(30deg,#bbfaff33 25%,transparent 25% 75%,#ffe4ff44 75%) 0 0/12% 15%,
+    linear-gradient(150deg,#fff5 25%,transparent 25% 75%,#fff3 75%) 0 0/12% 15%,
+    repeating-linear-gradient(60deg,#0002 0 1px,transparent 1px 4px);
+  mix-blend-mode:overlay;opacity:.56;
+}
+@keyframes foil-shift{from{background-position:10% 20%}to{background-position:88% 76%}}
+@keyframes foil-glint{0%,12%{background-position:120% 0,0 0,0 0,0 0}88%,100%{background-position:-20% 0,0 0,0 0,0 0}}
+@media(prefers-reduced-motion:reduce){.enlarge .art::before,.enlarge .art::after{animation:none;background-position:45% 50%,0 0,0 0,0 0}}
 .source-row,.sale-stats,.markets,.market-tabs,.sale{display:flex;align-items:center;gap:8px}
 .variants{margin:16px 0 20px}
 .variant-heading{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-bottom:8px}

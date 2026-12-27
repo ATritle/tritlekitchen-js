@@ -441,7 +441,7 @@ function showDetail() {
   const nav=(step,next)=>`<button class="round step-card ${step<0?'prev':'next'}" data-do="step-card" data-id="${step}" aria-label="${step<0?'Previous':'Next'} card" ${next?'':'disabled'}>${icon(step<0?'ChevronLeft':'ChevronRight',21)}</button>`;
   openSheet(`<div class="detail-head"><div class="bar">${round('close','Close','X')}${heart(id)}</div>
       ${nav(-1,list[index-1])}<button class="enlarge" aria-label="Enlarge card" data-do="zoom">${cardImage(c,true)}</button>${nav(1,list[index+1])}
-      <span class="position">${index+1} of ${list.length}</span></div>
+      <div class="detail-caption"><span class="position">${index+1} of ${list.length}</span><span id="finish-preview" aria-live="polite"></span></div></div>
     <div class="detail-body"><h2>${esc(c.name)}</h2>
       <button class="link setlink" data-do="set" data-id="${c.set.id}">${esc(c.set.name)} · ${number(c)} ${icon('ChevronRight',15)}</button>${setMeta(c.set)}
       <section class="variants" aria-labelledby="variant-heading">
@@ -476,7 +476,7 @@ function variantRows(){
     const label=esc(title);
     return `<div class="variant-row" data-variant="${esc(row.variant)}" data-row="${i}">
       <div class="variant-label">
-        <button class="variant-price" data-do="variant-price" data-id="${i}" aria-pressed="${variant===row.variant}" aria-label="Prices for ${label}">
+        <button class="variant-price" data-do="variant-price" data-id="${i}" aria-pressed="${variant===row.variant}" aria-label="Preview ${label} and view prices">
           ${symbol}<span>${label}</span></button>
         <label class="variant-condition"><span>${esc(condition)}</span>${icon('ChevronDown',13)}
           <select data-condition="${i}" aria-label="Condition for ${label}">${conditionOptions(row)}</select>
@@ -556,10 +556,39 @@ function paintPrice(){
   if(row)sheet.querySelector('[data-qty="'+overlay.copies.indexOf(row)+'"]')?.focus({preventScroll:true});
   paintQuote();
 }
+// Product photographs are useful only when a listing actually distinguishes
+// this finish. Most finishes share one picture, so preview their reflectivity.
+function paintFinish(card,key,title,q){
+  const art=sheet.querySelector('.enlarge .art'),img=art?.querySelector('img');
+  const label=$('#finish-preview');
+  if(!img||!label)return;
+  const kind=Binder.kind({variant:key,title});
+  const product=q?.variants[key]?.product;
+  const others=Object.entries(q?.variants||{}).filter(([k,v])=>k!==key&&v.product);
+  const separate=Number.isSafeInteger(product)&&product>0&&others.length&&
+    others.every(([,v])=>v.product!==product);
+  img.dataset.base??=img.getAttribute('src');
+  const src=separate?'https://tcgplayer-cdn.tcgplayer.com/product/'+product+'_400w.jpg':img.dataset.base;
+  const photo=separate&&src!==img.dataset.failed;
+  const next=photo?src:img.dataset.base;
+  if(img.getAttribute('src')!==next)img.setAttribute('src',next);
+  const full=card.set.official&&Number(card.num)>card.set.official||
+    / (ex|gx|v|max|vmax|vstar|v-union|prism star)$/i.test(card.name)||
+    /illustration|full art|secret|special art|hyper rare/i.test(q?.rarity||'');
+  const layout=kind===4?'reverse':kind===2?(full?'full':'holo'):'plain';
+  art.dataset.finish=layout;
+  art.dataset.frame=['base','gym','neo','ecard','lc'].includes(card.set.series)?'early':'standard';
+  const finish=kind===4?'Reverse holofoil':kind===2?'Holofoil':kind===1?'Normal':title;
+  label.textContent=finish+(kind===2||kind===4?' preview':photo?' · Listing image':'');
+  label.title=title+(photo?' · TCGplayer listing image':'');
+  img.alt=card.name+' · '+label.textContent;
+  sheet.querySelector('.enlarge').setAttribute('aria-label','Zoom '+img.alt);
+}
 function paintQuote(){
   const target=$('#quote');
   const {id,loading,failed,variant:key}=overlay,q=priceFor(id);
   const p=q?.variants[key],title=overlay.copies.find(e=>e.variant===key).title;
+  paintFinish(byID.get(id),key,title,q);
   const date=p?.updated?new Date(p.updated).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):null;
   const status=loading?'Checking prices…':failed?(date?'Saved price · '+date:'Price unavailable · Retry'):date?'Updated '+date:p?.market!=null?'Price date unavailable':'No quote for this variant';
   const link=p?.product?'https://www.tcgplayer.com/product/'+p.product:'https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q='+encodeURIComponent(byID.get(id).name+' '+byID.get(id).num);
@@ -710,6 +739,8 @@ function settings() {
     <button data-do="export" ${state.entries.length?'':'disabled'}>Export collection as CSV ${icon('FileDown',19)}</button>
     <h3>Card scanner</h3>
     ${bridge?'':`<button data-do="learn-settings">Holder corrections <span>${HolderLearning.active?count(HolderLearning.count,'example'):'Off'} ${icon('ChevronRight',16)}</span></button>`}
+    ${bridge?'':`<button data-do="foil-toggle" role="switch" aria-checked="${CardFinish.enabled}">Detect finishes in holder · Beta <span class="switch ${CardFinish.enabled?'active':''}"></span></button>
+    <p>Batch scans check the set code and reflections for Normal, Holofoil and Reverse holofoil. Check uncertain finishes in Review. Your selection always wins.</p>`}
     <button data-do="sound" role="switch" aria-checked="${ScanSound.enabled}">Scan confirmation click <span class="switch ${ScanSound.enabled?'active':''}"></span></button>
     ${bridge?'':'<p class="permit-note">To keep camera access on iPhone, open this site in Safari. Tap the Page Menu, then Website Settings → Camera → Allow.</p>'}
     <p>Leave Batch and Auto scan on to scan a stack. Swap cards when the count goes up. For identical copies, clear the holder briefly between cards. Draft scans and their cropped images save on this device until added or discarded. Tap Scan to resume, then Review to check matches. Use Handheld for a wider view.</p>
@@ -857,6 +888,7 @@ document.addEventListener('click',event=>{
     case 'back':back();break;
     case 'close':dismissDetail();break;
     case 'settings':settings();break;
+    case 'foil-toggle':CardFinish.toggle();settings();break;
     case 'sound':ScanSound.toggle();settings();break;
     case 'learn-settings':showLearning();break;
     case 'learn-toggle':showLearning(!HolderLearning.toggle());break;
@@ -928,7 +960,16 @@ document.addEventListener('change',event=>{
   }
 });
 document.addEventListener('error',event=>{
-  if(event.target.tagName==='IMG') event.target.remove();
+  const img=event.target;
+  if(img.tagName!=='IMG')return;
+  if(img.dataset.base&&img.getAttribute('src')!==img.dataset.base&&img.closest('.enlarge')&&overlay){
+    img.dataset.failed=img.getAttribute('src');
+    const {id,variant,copies}=overlay;
+    paintFinish(byID.get(id),variant,copies.find(e=>e.variant===variant).title,priceFor(id));
+    return;
+  }
+  if(img.closest('.enlarge')&&$('#finish-preview'))$('#finish-preview').textContent='Image unavailable';
+  img.remove();
 },true);
 function dismissDetail(){
   if(sheet.classList.contains('edit-prompt'))return showDetail();

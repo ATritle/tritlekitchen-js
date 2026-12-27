@@ -26,6 +26,8 @@ globalThis.Scanner = (() => {
     Object.assign(active,{mode,auto,batch,box:null,current:null});
     active.drop.reset();
     active.recent.reset();
+    active.foil.reset();
+    active.finishRecord=null;
     active.side.reset();
     active.tracker.hold.fixed=mode==='holder';
     if(changed) active.tracker.reset();
@@ -68,7 +70,8 @@ globalThis.Scanner = (() => {
       return Framing.trackTray(searchCtx.getImageData(0,0,search.width,search.height).data,search.width,search.height,previousWidth);
     };
     const recent=new HolderFrames.RecentFrames();
-    active={tracker,status,matcher,drop,recent,side:new Framing.SideMotion()};
+    const foil=new CardFinish.Trail();
+    active={tracker,status,matcher,drop,recent,foil,side:new Framing.SideMotion()};
     configure(mode,auto,batch);
     // The playback clock can advance even if the camera is repeating its
     // last frame. Where available, count only frames presented by the video.
@@ -91,6 +94,7 @@ globalThis.Scanner = (() => {
       const frame=grab();
       if(!frame)return;
       if(observed.energy){
+        foil.reset();
         // Skip the catalog search on frames already classified as Energy.
         const key=recent.energyID(observed.energy);
         if(key)recent.offer(frame,at,[],false,metrics(),key);
@@ -103,6 +107,8 @@ globalThis.Scanner = (() => {
       if(img!==frame)img.width=img.height=0;
       if(!job){frame.width=frame.height=0;return;}
       const quality=metrics();
+      const patch=active.batch&&CardFinish.enabled&&observed.box.tracked?
+        CardFinish.sample(pixelsForFrame,Framing.W,Framing.H):null;
       active.quick=active.batch&&observed.box.tracked&&frames<3;
       job.then(hits=>{
         if(token!==generation||anchor!==hold.first||!element.isConnected||document.hidden||
@@ -111,6 +117,10 @@ globalThis.Scanner = (() => {
         // Two independent confident matches can tolerate one missing border.
         const proof=top?.learned||observed.box.tracked||(top?.combined??top?.score)>=.81;
         const id=proof&&Visual.certain(hits)&&!Energy.type(top.card)&&!observed.energy?top.card.id:null;
+        // Store color changes separately from identity votes. Require a
+        // consistent visual candidate and confirm its identity at save time.
+        const candidate=top&&!top.conflict&&(top.combined??top.score)>=.63?top.card.id:null;
+        foil.offer(id||candidate,at,patch);
         recent.offer(frame,at,hits,id,quality);
         const arriving=drop.vote(observed.box,id,at);
         const stable=vote.vote(hold,anchor,id,at,frames,observed.box.tracked&&recent.reliable(id));
@@ -158,6 +168,7 @@ globalThis.Scanner = (() => {
     function resetHold(){
       tracker.hold.reset();
       recent.reset();
+      foil.reset();
     }
     function check(){
       if(token!==generation || !element.isConnected) return;
@@ -176,7 +187,7 @@ globalThis.Scanner = (() => {
       else ctx.drawImage(element,...Framing.viewport(element.videoWidth,element.videoHeight),0,0,w,h);
       const pixels=pixelsForFrame=ctx.getImageData(0,0,w,h).data;
       const result=holder?Framing.inspectHolder(pixels,!!tracked.tracked):Framing.detect(pixels,'handheld');
-      if(!result||result.uncertain)drop.reset();
+      if(!result||result.uncertain){drop.reset();foil.reset();}
       if(holder&&result?.box)result.box=tracked;
       if(result?.uncertain) {
         // Blur or glare interrupts the hold, but is not proof of card removal.
@@ -217,6 +228,12 @@ globalThis.Scanner = (() => {
         if(footer?.id===energy.art.id)energy.print=footer.id;
       }
       const settled=active.auto&&tracker.update(result,at,true);
+      if(holder&&active.auto&&active.batch&&tracked.tracked&&result&&tracker.waitingForSwap&&
+        CardFinish.enabled&&CardFinish.opposite(active.finishRecord,sample,at)){
+        tracker.previous=null;
+        active.finishRecord=null;
+        tracker.update(result,at,true);
+      }
       recent.sync(tracker.hold.first,at);
       if(settled) {
         if(holder&&tracked.tracked&&result.energy&&tracker.hold.first.energy?.type===result.energy.type){
@@ -298,6 +315,14 @@ globalThis.Scanner = (() => {
   function capture(){return commit(grab());}
   function commit(canvas){
     if(!canvas)return null;
+    // Each scan owns a fresh record. A slow result cannot unlock a later card.
+    active.finishRecord=null;
+    if(active.batch&&active.mode==='holder'&&CardFinish.enabled){
+      canvas.finishRecord=active.finishRecord={};
+      canvas.inspectFinish=true;
+      canvas.glint=active.foil.evidence();
+    }
+    active.foil.reset();
     active.drop.reset();
     active.recent.reset();
     active.side.reset();
