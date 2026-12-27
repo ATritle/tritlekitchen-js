@@ -201,6 +201,8 @@ globalThis.Framing=(()=>{
     const energy=new Float32Array(length),sides=new Float32Array(4*length);
     const expected=previousWidth?clamp(previousWidth/holder.width,1,1.24):0;
     const minScale=.993,maxScale=1.24;
+    // Horizontal edge strength at each row relative to the holder center.
+    const lines=new Float32Array(length);
     function profile(side,c,s,along,refine,outerOnly=false){
       const horizontal=side>=2,sign=side%2?1:-1;
       const size=horizontal?ch:cw,span=horizontal?cw:ch;
@@ -213,12 +215,13 @@ globalThis.Framing=(()=>{
         offsets[i]=Math.round(t*vx)+Math.round(t*vy)*w;
       }
       const lo=Math.floor(size*(horizontal?.10:.245)),hi=Math.ceil(size*(horizontal?.99:.85));
-      for(let k=lo-10;k<=hi+14;k++){
+      for(let k=horizontal?0:lo-10;k<=hi+14;k++){
         const x=ox+ux*sign*k,y=oy+uy*sign*k;
         const p=Math.floor(x)+Math.floor(y)*w;
         let mass=0;
         for(let i=0;i<n;i++)mass+=data[p+offsets[i]]||0;
         energy[k]=mass/n;
+        if(horizontal)lines[h+sign*k]=energy[k];
       }
       const base=side*length;
       for(let k=lo;k<=hi;k++){
@@ -252,10 +255,55 @@ globalThis.Framing=(()=>{
       }
       out.score=best;
     }
+    // On a stack, exposed rims can form a larger rectangle than the top
+    // card. A standard printed panel has several independent long rules
+    // between the title and the footer. Fit them as a group, using the
+    // same edge projections as the outer border search.
+    let panel;
+    function fitPanel(deg,refine){
+      const angle=deg*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+      const from=refine?Math.round(refine.scale*ch)-5:Math.round(ch*.93);
+      const to=refine?from+10:Math.round(ch*maxScale);
+      const start=refine?Math.round(refine.v)-5:Math.round(-ch*.32);
+      const end=refine?start+10:Math.round(ch*.21);
+      for(let height=from;height<=to;height+=refine?1:2){
+        const width=Math.round(height*cw/ch),half=Math.round(height/2);
+        const rim=Math.round(.029*height),header=Math.round(.097*height);
+        const picture=Math.round(.475*height),footer=Math.round(.858*height);
+        const bar=Math.round(.89*height),gap=Math.round(.535*height),blank=Math.round(.83*height);
+        const quiet=Math.round(.014*height);
+        let vertical=0,v=0;
+        for(let center=start;center<=end;center++){
+          const y=h+center-half,b=y+height;
+          const art=lines[y+header]+lines[y+picture]+lines[y+half];
+          if(art<181)continue;
+          const body=lines[y+footer]+lines[y+bar]-lines[y+blank]-lines[y+gap];
+          if(body<55)continue;
+          const edges=lines[y+rim]+lines[b-rim]-lines[y+quiet]-lines[b-quiet];
+          if(edges<34)continue;
+          // Reject coincidental artwork stripes and the different spacing
+          // of vintage cards, even if the outside edge is very clear.
+          if(refine&&(art<195||lines[y+footer]+lines[y+bar]<105||lines[y+rim]+lines[b-rim]<90))continue;
+          const score=art+body+edges+.38*(lines[y]+lines[b]);
+          if(score>vertical){vertical=score;v=center+(height*.5-half);}
+        }
+        if(vertical<(refine?450:345))continue;
+        const pos=refine?refine.u:0;
+        pair(fitX,false,width,pos,refine?6:cw*.225);
+        if(fitX.weak<35)continue;
+        const scale=height/ch;
+        const support=vertical+fitX.score*.52;
+        if(refine&&support<595)continue;
+        const score=support-Math.abs(deg)*.85-
+          (expected?Math.min(36,Math.abs(scale-expected)*850):120*Math.abs(scale-1));
+        if(!panel||score>panel.score)panel={score,scale,u:fitX.pos,v,angle,c,s,deg};
+      }
+    }
     let best;
     function fit(deg,refine){
       const angle=deg*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
       for(let side=0;side<4;side++)profile(side,c,s,refine?(side>=2?refine.u:refine.v):0,refine);
+      if(!refine)fitPanel(deg);
       const from=Math.max(minScale,refine?refine.scale-.03:minScale);
       const to=Math.min(maxScale,refine?refine.scale+.03:maxScale);
       for(let t=from;t<=to+.0001;t+=refine?.002:.007){
@@ -286,18 +334,28 @@ globalThis.Framing=(()=>{
         best.u=fitX.pos;best.v=fitY.pos;best.scale=1;
       }
     }
+    if(panel){
+      const seed=panel;
+      panel=null;
+      for(let i=-3;i<=3;i++){
+        const deg=seed.deg+i*.375,angle=deg*Math.PI/180;
+        for(let side=0;side<4;side++)profile(side,Math.cos(angle),Math.sin(angle),side>=2?seed.u:seed.v,seed);
+        fitPanel(deg,seed);
+      }
+      if(panel)best=panel;
+    }
     const {u,v,c,s,angle}=best;
     const dx=(u*c-v*s)/cw,dy=(u*s+v*c)/ch;
     if(Math.abs(dx)>.225||dy<-.38||dy>.246)return holder;
     const scale=Math.abs(best.scale-1)<.007?1:best.scale;
-    const quad=corners(gx,gy,w,h,ox+dx*cw,oy+dy*ch,cw*scale,ch*scale,c,s);
+    const quad=corners(gx,gy,w,h,ox+dx*cw,oy+dy*ch,cw*scale,ch*scale,c,s,best===panel);
     return {width:holder.width*scale,height:holder.height*scale,x:holder.x+dx*holder.width,y:holder.y+dy*holder.height,
-      dx,dy,tracked:true,angle,quad};
+      dx,dy,tracked:true,angle,quad,panel:best===panel};
   }
   // Look for convergence of opposite borders in a narrow band around
   // the calibrated rectangle. Fit only long lines supported at both ends.
   // A sleeve seam, inner artwork edge or missing side is insufficient.
-  function corners(gx,gy,w,h,cx,cy,cw,ch,c,s){
+  function corners(gx,gy,w,h,cx,cy,cw,ch,c,s,printed){
     function edge(horizontal,sign){
       const data=horizontal?gy:gx,size=horizontal?ch:cw,span=horizontal?cw:ch;
       const radius=Math.ceil(.06*size),length=2*radius+1;
@@ -354,6 +412,9 @@ globalThis.Framing=(()=>{
     // After rotation correction the two edges should fan out together.
     // A lone slanted line is often the illustration above an Energy footer.
     if(Math.abs(left[1]+right[1])>.032||Math.abs(top[1]+bottom[1])>.032)return null;
+    // When the printed rules already line up, avoid pulling a single
+    // lower corner onto an exposed edge of the card underneath.
+    if(printed&&Math.abs(left[1]+right[1])+Math.abs(top[1]+bottom[1])>.024)return null;
     function cross(a,b){
       const u=(a[0]+a[1]*b[0])/(1-a[1]*b[1]);
       return [u+.5,b[0]+u*b[1]+.5];

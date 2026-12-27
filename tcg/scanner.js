@@ -116,7 +116,8 @@ globalThis.Scanner = (() => {
         const top=hits[0];
         // Two independent confident matches can tolerate one missing border.
         const proof=top?.learned||observed.box.tracked||(top?.combined??top?.score)>=.81;
-        const id=proof&&Visual.certain(hits)&&!Energy.type(top.card)&&!observed.energy?top.card.id:null;
+        const id=proof&&(Visual.certain(hits)||Visual.panelMatch(frame,hits))&&
+          !Energy.type(top.card)&&!observed.energy?top.card.id:null;
         // Store color changes separately from identity votes. Require a
         // consistent visual candidate and confirm its identity at save time.
         const candidate=top&&!top.conflict&&(top.combined??top.score)>=.63?top.card.id:null;
@@ -304,6 +305,7 @@ globalThis.Scanner = (() => {
       const k=Math.max(1,Math.ceil(Framing.cropRect(w,h,box)[2]/63));
       canvas.width=63*k;canvas.height=88*k;
       canvas.wideTray=canvas.tight=true;
+      canvas.panel=box.panel;
       Framing.drawTray(canvas.getContext('2d',{willReadFrequently:true}),video,box);
     }else{
       const source=active.box?Framing.cropRect(w,h,active.box):Framing.viewport(w,h);
@@ -398,14 +400,14 @@ globalThis.Scanner = (() => {
           await worker.setParameters({tessedit_char_whitelist:''});
           if(hasNumber()||/\b(SWSH|SM|XY|BW|HGSS|DP)\s*\d/i.test(lines[1]))return lines.join('\n');
         }
-        if(Visual.titleMatch(hits,lines[0]))return lines[0];
+        if(Visual.titleMatch(hits,lines[0],img))return lines[0];
         if(!Stack.hasTitle(lines[0])) await region(.17,.023,.54,.071,100);
         if(!lines.some(Stack.hasTitle)) {
           await worker.setParameters({tessedit_pageseg_mode:'11'});
           await region(0,0,1,.115,110,1300);
           if(!lines.some(Stack.hasTitle)) await region(0,.025,1,.137,0,1250);
         }
-        if(Visual.titleMatch(hits,lines.join('\n')))return lines.join('\n');
+        if(Visual.titleMatch(hits,lines.join('\n'),img))return lines.join('\n');
         await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'0123456789/'});
         const ref=Stack.bySet.get(mark?.id)||hits[0]?.card.set;
         // A base-era number sits further right than the later XY layout.
@@ -596,7 +598,7 @@ globalThis.Scanner = (() => {
         if(probe)return {...Energy.choices(symbol,hits,input.setHint),symbol,hits};
         return await resolveEnergy(img,symbol,hits,input.setHint,valid);
       }
-      if(Visual.certain(hits)&&(!Energy.type(hits[0].card)||hits[0].learned))
+      if((Visual.certain(hits)||Visual.panelMatch(img,hits))&&(!Energy.type(hits[0].card)||hits[0].learned))
         return byArtwork(img,hits);
       // Avoid repeatedly running text recognition on texture or desk clutter.
       if(probe&&tray&&!hits.length&&!active?.current?.box?.tracked)return empty;
@@ -613,7 +615,7 @@ globalThis.Scanner = (() => {
       if(pair)return {matches,checked:true,printed:true};
       if(img.numberGuess&&!mark)return {matches:[...new Set([img.numberGuess,...matches,...hits.map(h=>h.card)])].slice(0,120),
         checked:false,plausible:true,evidence:'Artwork and possible collector number · Check number',text};
-      const titled=Visual.titleMatch(hits,text);
+      const titled=Visual.titleMatch(hits,text,img);
       const related=[...matches.slice(0,4),...hits.filter(h=>h.score>=.62&&h.score>=hits[0].score-.04).map(h=>h.card)];
       const suggestion=Printing.byTitle(mark,text,related);
       if(suggestion&&suggestion!==titled?.card)return {matches:[...new Set([suggestion,...matches,...hits.map(h=>h.card)])].slice(0,120),

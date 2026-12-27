@@ -20,7 +20,7 @@ globalThis.CardFinish=(()=>{
   // Compare the actual letter strokes, allowing the printed box to move
   // relative to the bottom-left of the aligned card. Signed correlation
   // distinguishes white ink on black from black on white in uneven light.
-  function readCode(image,set){
+  function readCode(image,set,verifySet=false){
     const ref=templates.get(set);
     if(!ref||!image?.width||image.width<200)return null;
     const canvas=document.createElement('canvas'),w=68,h=54;
@@ -32,7 +32,7 @@ globalThis.CardFinish=(()=>{
     const values=new Float32Array(w*h);
     for(let i=0;i<values.length;i++)values[i]=(p[4*i]+2*p[4*i+1]+p[4*i+2])/4;
     for(let i=0;i<values.length-w-1;i++)values[i]=(values[i]+values[i+1]+values[i+w]+values[i+w+1])*.25;
-    let light=0,dark=0;
+    let light=0,dark=0,peak;
     for(let y=2;y<=36;y++)for(let x=2;x<=32;x++){
       let sum=0,sq=0,dot=0,k=0;
       for(let j=0;j<16;j+=2){
@@ -45,11 +45,29 @@ globalThis.CardFinish=(()=>{
       if(contrast<k*11*11)continue;
       const score=dot/Math.sqrt(contrast);
       const penalty=.002*(Math.abs(x-17)+Math.abs(y-19));
+      if(verifySet&&Math.abs(score)-penalty>Math.max(light,dark))peak={x,y,score,contrast};
       light=Math.max(light,-score-penalty);
       dark=Math.max(dark,score-penalty);
     }
     const decisive=Math.max(light,dark)>.57&&Math.abs(light-dark)>.115;
-    return {light,dark,side:decisive?(light>dark?'reverse':'regular'):null};
+    const result={light,dark,side:decisive?(light>dark?'reverse':'regular'):null};
+    // An ambiguous artwork match needs evidence for the actual set, not
+    // just a light or dark rectangle. Compare the same strokes with the
+    // other code templates at the winning position.
+    if(verifySet&&decisive&&Math.max(light,dark)>.72&&Math.abs(light-dark)>.25){
+      const {x,y,score,contrast}=peak;
+      let other=0;
+      for(const candidate of templates.values()){
+        if(candidate===ref)continue;
+        let dot=0,k=0;
+        for(let j=0;j<16;j+=2)for(let i=0;i<34;i+=2)
+          dot+=values[(y+j)*w+x+i]*candidate[k++];
+        other=Math.max(other,Math.abs(dot));
+      }
+      result.setMargin=Math.abs(score)-other/Math.sqrt(contrast);
+      result.setConfirmed=result.setMargin>.05;
+    }
+    return result;
   }
   // Sparse 12 x 16 RGB grid. Average a small patch in every cell to
   // suppress pixel noise, fine print and subpixel tracking jitter.

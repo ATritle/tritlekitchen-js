@@ -78,13 +78,28 @@ globalThis.Visual=(()=>{
       }
     }
     region(.11,.41,6,true);region(.54,.36,4,false);
+    if(image.panel){
+      let stripe=0;
+      for(let i=0;i<180;i++)stripe+=a[i]*(i%10<2?1/36:-1/144);
+      a.stripe=stripe>32;
+    }
     let contrast=0;
     for(let i=0;i<180;i++)contrast+=Math.abs(a[i]-a[i%60<30?i+30:i-30]);
     balance(a);
     a.detail=contrast/180;
     return a;
   }
-  function hits(rows){
+  function hits(rows,image){
+    const alternate=rows?.[0]?.glare;
+    if(alternate&&image?.panel&&image.width){
+      const card=cards[alternate.i];
+      const code=CardFinish.readCode(image,card.set.id,true);
+      if(code?.side&&Math.max(code.light,code.dark)>.61&&Math.abs(code.light-code.dark)>.26&&
+        !Energy.type(card)&&columnContrast(sample(image),reference(card.id))>=.65){
+        const first={card,score:alternate.score,combined:alternate.score,glareVerified:true};
+        return [first,...rows.filter(row=>row.i!==alternate.i).map(row=>({...row,card:cards[row.i]}))];
+      }
+    }
     if(!rows?.length||(rows[0].score<.48&&!(rows[0].combined>.58)))return [];
     return rows.map(row=>({...row,card:cards[row.i]}));
   }
@@ -101,7 +116,7 @@ globalThis.Visual=(()=>{
   }
   function rank(image,wide){
     const {target,personal}=queryData(image,wide);
-    return HolderLearning.combine(vectors?hits(rankFeatures(target)):[],personal);
+    return HolderLearning.combine(vectors?hits(rankFeatures(target,target.stripe&&!personal),image):[],personal);
   }
   // A sleeve edge or internal frame can win the border search. Try a small
   // set of plausible crops before invoking OCR on a low-confidence capture.
@@ -126,18 +141,51 @@ globalThis.Visual=(()=>{
     if(rows[0]?.learned)return true;
     if(rows[0]?.extraCrop&&rows[0].combined<.78)return false;
     if(rows[0]?.conflict)return false;
+    if(rows[0]?.glareVerified)return true;
     return CardMatcher.certain(rows,globalThis.CardModel);
+  }
+  // The holder can cast a vertical shadow or a stripe of glare. Compare
+  // changes down each column of the 10 x 6 illustration, removing the
+  // average cast independently per channel. Ignore the metallic text area.
+  function columnContrast(a,b){
+    if(!a||!b)return 0;
+    let dot=0,aa=0,bb=0;
+    for(let ch=0;ch<180;ch+=60)for(let i=ch;i<ch+10;i++){
+      let x=0,y=0;
+      for(let k=i;k<i+60;k+=10){x+=a[k];y+=b[k];}
+      for(let k=i;k<i+60;k+=10){
+        const u=a[k]-x/6,v=b[k]-y/6;
+        dot+=u*v;aa+=u*u;bb+=v*v;
+      }
+    }
+    return dot/Math.sqrt(Math.max(1e-8,aa*bb));
+  }
+  // Only corroborate the leading candidate on a tracked standard layout.
+  // Require the same winner under both comparisons and a distinct set code.
+  function panelMatch(image,rows){
+    const best=rows[0];
+    if(!image.panel||!best||best.conflict||best.personal||best.extraCrop||
+       !(best.score>=.55&&best.combined>=.62&&rows[1]&&best.combined-rows[1].combined>=.12)||
+       !['sv','me'].includes(best.card.set.series)||Energy.type(best.card))return false;
+    const target=sample(image);
+    const score=columnContrast(target,reference(best.card.id));
+    if(score<.72||rows.slice(1).some(r=>columnContrast(target,reference(r.card.id))>score-.10))return false;
+    const code=CardFinish.readCode(image,best.card.set.id,true);
+    // At reduced resolution similar codes lose separation. Only accept a
+    // closer runner-up if the artwork independently clears a higher bar.
+    return code?.setConfirmed===true||(code?.setMargin>.025&&score>=.90&&
+      best.combined>=.67&&best.combined-rows[1].combined>=.20);
   }
   // One worker per open viewfinder. Photos and restored drafts can still be
   // recognized independently. A worker failure falls back to the local ranker.
   function live(){
-    let worker,pending,timeout,personal,closed=false;
+    let worker,pending,timeout,personal,source,closed=false;
     function finish(rows){
       clearTimeout(timeout);
       const resolve=pending;
       pending=null;
-      resolve?.(HolderLearning.combine(hits(rows),personal));
-      personal=null;
+      resolve?.(HolderLearning.combine(hits(rows,source),personal));
+      personal=source=null;
     }
     function dispose(){
       worker?.terminate();
@@ -147,7 +195,7 @@ globalThis.Visual=(()=>{
     warm().then(()=>{
       if(!vectors||closed||typeof Worker==='undefined')return;
       try{
-        worker=new Worker('matcher.js?v=fast1');
+      worker=new Worker('matcher.js?v=holderfoil2');
         worker.onmessage=e=>finish(e.data);
         worker.onerror=e=>{e.preventDefault();dispose();};
         worker.postMessage({vectors,params:globalThis.CardModel});
@@ -159,11 +207,13 @@ globalThis.Visual=(()=>{
         const data=queryData(image,wide);
         const {target}=data;
         personal=data.personal;
-        if(!worker)return Promise.resolve(HolderLearning.combine(hits(rankFeatures(target)),personal));
+        const stripe=!!target.stripe&&!personal;
+        if(!worker)return Promise.resolve(HolderLearning.combine(hits(rankFeatures(target,stripe),image),personal));
+        source=stripe?image:null;
         return new Promise(resolve=>{
           pending=resolve;
           timeout=setTimeout(dispose,1200);
-          try{worker.postMessage({target},[target.buffer]);}
+          try{worker.postMessage({target,stripe},[target.buffer]);}
           catch{dispose();}
         });
       },
@@ -173,7 +223,7 @@ globalThis.Visual=(()=>{
   }
   // A strong title plus a distinctive illustration can resolve reflections
   // without reading tiny numbers. A near-tied reprint still needs its number.
-  function titleMatch(hits,text){
+  function titleMatch(hits,text,image){
     if(!hits.length||!text||hits[0]?.conflict)return null;
     const names=[];
     for(const line of text.split(/\r?\n/)){
@@ -186,6 +236,14 @@ globalThis.Visual=(()=>{
         if(prefix.length>=5)names.push(prefix);
       }
     }
+    // A rainbow can obscure most of a holo illustration. A complete OCR
+    // title, a verified set box and a unique printing in that set can
+    // support the leading match without guessing a collector number.
+    const lead=hits[0],card=lead.card;
+    if(image?.panel&&lead.score>=.52&&card.key.length>=5&&
+       Stack.clean(text).replaceAll(' ','')===card.key&&
+       card.set.cards.filter(c=>c.key===card.key).length===1&&
+       CardFinish.readCode(image,card.set.id,true)?.setConfirmed)return lead;
     const hit=hits.find(h=>h.score>=.64&&h.score>=hits[0].score-.04&&names.includes(h.card.key));
     if(!hit||hit.card.key.length<4)return null;
     const stem=k=>k.replace(/(?:ex|gx|vmax|vstar|v)$/,'');
@@ -197,5 +255,5 @@ globalThis.Visual=(()=>{
     return [...new Set([best,...hits.slice(1).filter(x=>x.score>.7).map(x=>x.card),
       ...Stack.all.filter(c=>c.key===best.key),...hits.map(x=>x.card)])].slice(0,120);
   }
-  return {warm,live,rank,refine,certain,titleMatch,choices,trainingPair,reference,has:id=>covered.has(id),get ready(){return !!vectors;}};
+  return {warm,live,rank,refine,certain,panelMatch,titleMatch,choices,trainingPair,reference,has:id=>covered.has(id),get ready(){return !!vectors;}};
 })();
