@@ -197,6 +197,7 @@ globalThis.Account=(()=>{
     if(auth.code)await recovery(auth.code);
     legacy=await localImport();
     Drafts.scope(uid);
+    HolderLearning.scope(uid);
     const cache=await readState(uid);
     const m=JSON.parse(localStorage.getItem(storeKey+'.sync')||'null');
     let useServer=!!auth.value&&(!cache||!m||m.rev!==auth.rev);
@@ -314,6 +315,7 @@ globalThis.Account=(()=>{
         const draft=Drafts.read();
         if(draft)Drafts.remove(draft.id,draft.items.map(i=>i.key));
         Drafts.save(null,[]);
+        HolderLearning.erase();
         localStorage.removeItem(storeKey);
         localStorage.removeItem(storeKey+'.sync');
         if(bridge)await bridge.postMessage({action:'save',owner:uid,data:''});

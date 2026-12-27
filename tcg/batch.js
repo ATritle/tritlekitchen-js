@@ -4,7 +4,9 @@
 globalThis.Batch=(()=>{
   const sheet=document.querySelector('#sheet');
   const items=[];
-  let serial=0,busy=false,editing,reviewY=0;
+  let serial=0,busy=false,editing,reviewY=0,lesson;
+  const source=item=>batchID+'/'+item.key;
+  const notes=new WeakMap();
   const enabled=()=>items.length>0 || state.batchScan!==false;
   const waiting=()=>items.filter(x=>x.pending).length;
   const hasRoom=()=>saved() && waiting()<8;
@@ -172,8 +174,9 @@ globalThis.Batch=(()=>{
   }
   async function identify(item,image,sound=true) {
     try {
-      const {matches,checked}=await Scanner.identify(image,()=>current(item));
+      const {matches,checked,learned}=await Scanner.identify(image,()=>current(item));
       if(!current(item))return;
+      if(learned)notes.set(item,'Matched from your corrections');
       resolved(item,matches,checked);
       if(sound&&item.id&&saved())ScanSound.play();
     } catch {resolved(item,[],false);}
@@ -204,6 +207,7 @@ globalThis.Batch=(()=>{
         ${c?cardImage(c):''}
         <span class="batch-info"><strong>${c?esc(c.name):pending?'Reading card…':'Find a match'}</strong>
         <small>${meta}</small>
+        ${notes.has(item)?`<small role="status">${esc(notes.get(item))}</small>`:''}
         ${!pending?`<span class="link">${c?(item.confirmed?'Change match':'Check match'):'Search'} ${icon('ChevronRight',13)}</span>`:''}</span>
       </button>
       <div class="batch-side"><button class="round plain" data-do="batch-remove" data-id="${key}" aria-label="Remove scan">${icon('Trash2',18)}</button>
@@ -232,6 +236,7 @@ globalThis.Batch=(()=>{
   function review(y=0) {
     Scanner.stop();
     editing=null;
+    lesson=null;
     if(!items.length) {closeSheet();return;}
     openSheet(titlebar('Review batch')+`<div class="batch-body">
       <div class="row batch-tools"><button class="link" data-do="batch-more">${icon('ScanLine',17)}Scan more</button>
@@ -254,11 +259,27 @@ globalThis.Batch=(()=>{
   function change(item) {
     reviewY=sheet.scrollTop;
     editing=item;
+    lesson=HolderLearning.active&&item.thumb&&item.wideTray?Scanner.fromThumbnail(item.thumb):null;
     openSheet(`<div class="bar">${round('batch-back','Back to batch','ChevronLeft')}<h2>Choose match</h2></div>
       <div class="batch-body">${item.thumb?`<img class="compare-shot" src="${item.thumb}" alt="Your scan">`:''}
+      ${lesson?'<p class="note">Choosing a different match teaches the scanner on this device.</p>':''}
       <label class="search">${icon('Search',19)}<input type="search" id="batch-query" placeholder="Card name or number" autocomplete="off"></label>
       <div id="batch-options"></div></div>`,{kind:'batch-choices'});
     choices();
+  }
+  function correct(item,id){
+    const key=source(item),pair=lesson;
+    notes.delete(item);
+    if(!pair){
+      if(HolderLearning.history.some(e=>e.source===key))HolderLearning.forget(key);
+      return;
+    }
+    pair.then(data=>{
+      if(!current(item)||item.id!==id||source(item)!==key||!HolderLearning.active)return;
+      const learned=HolderLearning.teach(key,id,data);
+      notes.set(item,learned?'Learned on this device':data?'Match saved. Could not store the example.':'Match saved. Scan too unclear to learn.');
+      update(item);
+    });
   }
   async function commit(){
     if(busy || !items.length || items.some(i=>!i.id || i.pending) || readOnly)return;
@@ -331,6 +352,7 @@ globalThis.Batch=(()=>{
       case 'batch-back':review(reviewY);break;
       case 'batch-pick':
         if(editing.id!==id) {
+          correct(editing,id);
           editing.id=id;
           editing.variant=editing.title=undefined;
           if(!editing.candidates.includes(id))editing.candidates.unshift(id);

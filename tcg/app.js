@@ -420,14 +420,39 @@ function saveEntry() {
   if (!state.prices[id]&&seedPrices[id]) state.prices[id]=seedPrices[id];
   state.entries=upsert(state.entries,{id,variant,title,condition,qty,added:added||Date.now()},editing);
   save();
+  const example=route.page==='results'&&!editing&&route.example;
+  let status='';
+  if(example){
+    if(route.ids[0]!==id&&HolderLearning.active){
+      status=HolderLearning.teach(example.source,id,example.pair)?' · Learned on this device':' · Could not learn from this image';
+    }
+    delete route.example;
+  }
   closeSheet();
   renderKeepingScroll();
-  notify(editing?'Collection updated':byID.get(id).name+' added to collection');
+  notify(editing?'Collection updated':byID.get(id).name+' added to collection'+status);
   if (bridge) bridge.postMessage({action:'success'}).catch(()=>{});
 }
 function showSort() {
   openSheet(titlebar('Sort collection')+`<div class="options">${Object.entries(sortOptions).map(([id,label])=>`<button data-do="order" data-id="${id}">${label}${check(sort===id)}</button>`).join('')}
   <button class="separate" data-do="group">Group by series and set <span class="switch ${grouped?'active':''}"></span></button></div>`);
+}
+function showLearning(error=''){
+  const rows=HolderLearning.history;
+  openSheet(titlebar('Holder corrections')+`<div class="options">
+    <button data-do="learn-toggle" role="switch" aria-checked="${HolderLearning.active}">Learn from corrections <span class="switch ${HolderLearning.active?'active':''}"></span></button>
+    <p>Correct a match in Review batch, or save a different card from a single scan. The scanner learns from that image in Fixed mode.</p>
+    <p>Only numerical patterns and card IDs are kept for learning. They stay with this account in this browser. Switching learning off also pauses use of existing examples.</p>
+    ${error||HolderLearning.unavailable?'<p role="alert">Storage unavailable. Your collection is unaffected.</p>':''}
+    <h3>${count(rows.length,'saved example')}</h3>
+    ${rows.length?`<p>Forget an incorrect example below. The scanner keeps your latest 384 examples, up to three per card.</p>
+    <button class="danger" data-do="learn-clear">Clear all examples</button>
+    ${rows.map(({id,source})=>{
+      const c=byID.get(id);
+      return `<button data-do="learn-forget" data-id="${esc(source)}"><span>${esc(c.name)}<br><small>${esc(c.set.code||c.set.name)} · ${esc(number(c))}</small></span><span class="link">Forget</span></button>`;
+    }).join('')}`:'<p>Corrections from this device will appear here.</p>'}
+    <button data-do="settings" class="link">Back to Settings</button>
+  </div>`);
 }
 function settings() {
   openSheet(titlebar('Settings')+`<div class="options">${Account.settingsBlock()}
@@ -435,6 +460,7 @@ function settings() {
     <button data-do="refresh">Refresh saved prices ${icon('RefreshCw',18)}</button>
     <button data-do="export" ${state.entries.length?'':'disabled'}>Export collection as CSV ${icon('FileDown',19)}</button>
     <h3>Card scanner</h3>
+    ${bridge?'':`<button data-do="learn-settings">Holder corrections <span>${HolderLearning.active?count(HolderLearning.count,'example'):'Off'} ${icon('ChevronRight',16)}</span></button>`}
     <button data-do="sound" role="switch" aria-checked="${ScanSound.enabled}">Scan confirmation click <span class="switch ${ScanSound.enabled?'active':''}"></span></button>
     ${bridge?'':'<p class="permit-note">To keep camera access on iPhone, open this site in Safari. Tap the Page Menu, then Website Settings → Camera → Allow.</p>'}
     <p>Leave Batch and Auto scan on to scan a stack. Swap cards when the count goes up. For identical copies, clear the holder briefly between cards. Draft scans and their cropped images save on this device until added or discarded. Tap Scan to resume, then Review to check matches. Use Handheld for a wider view.</p>
@@ -554,7 +580,9 @@ async function readCard(source,input) {
     }
     if(matches.length)ScanSound.play();
     if(route.page==='results') back();
-    navigate({page:'results',ids:matches.map(c=>c.id)});
+    const pair=source==='capture'&&input?.wideTray?Scanner.lesson(input):null;
+    const example=pair?{source:crypto.randomUUID(),pair}:null;
+    navigate({page:'results',ids:matches.map(c=>c.id),example});
     if (matches.length) refresh([matches[0].id],false);
   } catch {
     if (current!==overlay) return;
@@ -572,6 +600,13 @@ document.addEventListener('click',event=>{
     case 'close':Batch.dismiss();break;
     case 'settings':settings();break;
     case 'sound':ScanSound.toggle();settings();break;
+    case 'learn-settings':showLearning();break;
+    case 'learn-toggle':showLearning(!HolderLearning.toggle());break;
+    case 'learn-forget':showLearning(!HolderLearning.forget(id));break;
+    case 'learn-clear':
+      openSheet(titlebar('Clear holder corrections?')+`<div class="options"><p>This removes all learned examples for this account on this device. Your collection and drafts stay unchanged.</p>
+        <button class="danger" data-do="learn-confirm">Clear examples</button><button data-do="learn-settings">Keep examples</button></div>`);break;
+    case 'learn-confirm':showLearning(!HolderLearning.clear());break;
     case 'retry-camera':scan(true);break;
     case 'export':exportCSV();break;
     case 'find':navigate({page:'search'});$('#query').focus();break;

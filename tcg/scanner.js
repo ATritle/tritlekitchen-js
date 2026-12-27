@@ -23,6 +23,8 @@ globalThis.Scanner = (() => {
     if(!active) return;
     const changed=active.mode!==mode || active.batch!==batch;
     Object.assign(active,{mode,auto,batch,box:null,current:null});
+    active.drop.reset();
+    active.side.reset();
     active.tracker.hold.fixed=mode==='holder';
     if(changed) active.tracker.reset();
     else active.tracker.hold.reset();
@@ -53,8 +55,16 @@ globalThis.Scanner = (() => {
     sample.width=Framing.W; sample.height=Framing.H;
     const ctx=sample.getContext('2d',{willReadFrequently:true});
     let lastTime=-1,misses=0;
-    const matcher=Visual.live(),vote=new Framing.LiveMatch();
-    active={tracker,status,matcher};
+    const matcher=Visual.live(),vote=new Framing.LiveMatch(),drop=new Framing.DropMatch();
+    const search=document.createElement('canvas');
+    search.width=240;search.height=377;
+    const searchCtx=search.getContext('2d',{willReadFrequently:true});
+    const track=()=>{
+      const rect=Framing.cropRect(element.videoWidth,element.videoHeight,Framing.presets.search);
+      searchCtx.drawImage(element,...rect,0,0,search.width,search.height);
+      return Framing.trackTray(searchCtx.getImageData(0,0,search.width,search.height).data,search.width,search.height);
+    };
+    active={tracker,status,matcher,drop,side:new Framing.SideMotion()};
     configure(mode,auto,batch);
     // The playback clock can advance even if the camera is repeating its
     // last frame. Where available, count only frames presented by the video.
@@ -71,17 +81,20 @@ globalThis.Scanner = (() => {
     function matchLive(at){
       const hold=tracker.hold,anchor=hold.first,frames=hold.frames;
       if(!anchor||!matcher.available)return;
+      const observed=active.current;
       const frame=grab();
       if(!frame)return;
       const img=aligned(frame);
-      const job=matcher.query(img);
+      const job=matcher.query(img,frame);
       if(img!==frame)img.width=img.height=0;
       if(!job){frame.width=frame.height=0;return;}
       job.then(hits=>{
         if(token!==generation||anchor!==hold.first||!element.isConnected||document.hidden||
           element.paused||!active.auto||performance.now()-at>180||(active.batch&&!canCapture()))return;
         const id=Visual.certain(hits)?hits[0].card.id:null;
-        if(!vote.vote(hold,anchor,id,at,frames))return;
+        const arriving=drop.vote(observed.box,id,at);
+        const stable=vote.vote(hold,anchor,id,at,frames);
+        if(!stable&&!arriving)return;
         recognized.set(frame,hits);
         status('swap');
         onCapture(commit(frame));
@@ -92,6 +105,7 @@ globalThis.Scanner = (() => {
     function check(){
       if(token!==generation || !element.isConnected) return;
       if(document.hidden || element.paused || element.readyState<2 || !element.videoWidth){
+        drop.reset();
         tracker.hold.reset();
         return;
       }
@@ -100,11 +114,14 @@ globalThis.Scanner = (() => {
       lastTime=sampleTime;
       const w=sample.width,h=sample.height;
       const holder=active.mode==='holder';
-      const area=holder?Framing.cropRect(element.videoWidth,element.videoHeight,Framing.presets.holder)
+      const tracked=holder?track():null;
+      const area=holder?Framing.cropRect(element.videoWidth,element.videoHeight,tracked)
                        :Framing.viewport(element.videoWidth,element.videoHeight);
       ctx.drawImage(element,...area,0,0,w,h);
       const pixels=ctx.getImageData(0,0,w,h).data;
       const result=holder?Framing.inspectHolder(pixels):Framing.detect(pixels,'handheld');
+      if(!result||result.uncertain)drop.reset();
+      if(holder&&result?.box)result.box=tracked;
       if(result?.uncertain) {
         // Blur or glare interrupts the hold, but is not proof of card removal.
         tracker.hold.reset();
@@ -123,11 +140,18 @@ globalThis.Scanner = (() => {
         }
       }
       if(active.batch && !canCapture()) {
+        drop.reset();
         tracker.hold.reset();
         status('busy');
         return;
       }
       const at=performance.now();
+      if(holder&&active.auto&&active.side.moving(result?.box,at)){
+        tracker.hold.reset();
+        drop.reset();
+        status('steady');
+        return;
+      }
       if(active.auto && tracker.update(result,at)) {
         status('swap');
         onCapture(capture());
@@ -160,7 +184,10 @@ globalThis.Scanner = (() => {
     if(!video?.videoWidth || !active) return null;
     const canvas=document.createElement('canvas');
     const w=video.videoWidth, h=video.videoHeight;
-    const rect=active.mode==='holder'?Framing.presets.tray:active.box;
+    const {tray,holder}=Framing.presets;
+    const box=active.current?.box||holder;
+    const scale=box.width/holder.width;
+    const rect=active.mode==='holder'?{x:box.x,y:box.y,width:tray.width*scale,height:tray.height*scale}:active.box;
     canvas.wideTray=active.mode==='holder';
     const source=rect?Framing.cropRect(w,h,rect):Framing.viewport(w,h);
     canvas.width=Math.round(source[2]);
@@ -171,6 +198,8 @@ globalThis.Scanner = (() => {
   function capture(){return commit(grab());}
   function commit(canvas){
     if(!canvas)return null;
+    active.drop.reset();
+    active.side.reset();
     if(active.batch) active.tracker.captured(active.current);
     else stop();
     return canvas;
@@ -315,9 +344,32 @@ globalThis.Scanner = (() => {
     const [x,y,width,height]=Framing.alignTray(ctx.getImageData(0,0,w,h).data,w,h);
     return crop(image,x/w,y/h,width/w,height/h,0,w);
   }
+  function lesson(input){
+    if(!input?.wideTray||!HolderLearning.active)return null;
+    let img;
+    try{
+      img=aligned(input);
+      return Visual.trainingPair(img,input);
+    }catch{return null;}
+    finally{if(img&&img!==input)img.width=img.height=0;}
+  }
+  async function fromThumbnail(src){
+    const image=new Image();
+    const canvas=document.createElement('canvas');
+    try{
+      image.src=src;
+      await image.decode();
+      canvas.width=image.naturalWidth;
+      canvas.height=image.naturalHeight;
+      canvas.wideTray=true;
+      canvas.getContext('2d').drawImage(image,0,0);
+      return lesson(canvas);
+    }catch{return null;}
+    finally{canvas.width=canvas.height=0;}
+  }
   async function rankCard(input,valid){
     const live=recognized.get(input);
-    if(live&&valid())return {matches:Visual.choices(live),checked:true};
+    if(live&&valid())return {matches:Visual.choices(live),checked:true,learned:!!live[0].learned};
     const photo=input instanceof Blob;
     const img=photo?await createImageBitmap(input):aligned(input);
     const empty={matches:[],checked:false};
@@ -326,12 +378,14 @@ globalThis.Scanner = (() => {
       const normalShape=Math.abs(img.width/img.height-63/88)<.075;
       const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
       if(normalShape&&!Visual.ready)await Promise.race([Visual.warm(),wait(180)]);
-      let hits=normalShape?Visual.rank(img):[];
+      const tray=input.wideTray?input:null;
+      let hits=normalShape?Visual.rank(img,tray):[];
+      if(tray&&!Visual.certain(hits))hits=await Visual.refine(tray,hits,valid);
       if(!valid())return empty;
-      if(Visual.certain(hits))return {matches:Visual.choices(hits),checked:true};
+      if(Visual.certain(hits))return {matches:Visual.choices(hits),checked:true,learned:!!hits[0].learned};
       const text=await read(photo?input:img,valid,hits).catch(()=>'');
       if(!valid())return empty;
-      if(!hits.length&&normalShape&&Visual.ready)hits=Visual.rank(img);
+      if(!hits.length&&normalShape&&Visual.ready)hits=Visual.rank(img,tray);
       let matches=Stack.recognize(text).slice(0,120);
       const first=matches[0],winner=hits[0];
       const pair=first&&Stack.exactPrint(text,first);
@@ -341,19 +395,27 @@ globalThis.Scanner = (() => {
         matches=[...new Set([titled.card,...matches,...Visual.choices(hits)])].slice(0,120);
         return {matches,checked:true};
       }
-      // Break close artwork ties with the title or collector number when possible.
+      // Raw contrast and trained similarity have different ranges. Keep
+      // credible artwork candidates even if OCR produces no words at all.
       if(winner){
-        const gap=winner.score-(hits[1]?.score||0);
-        const supported=matches.find(c=>c===winner.card);
-        const tie=hits.find(h=>h.card===first&&h.score>=winner.score-.045);
-        const strong=Visual.certain(hits)||(winner.score>=.8&&gap>.072&&supported);
-        const tentative=winner.score>=.76&&gap>.06&&(!first||winner.card.key===first.key);
-        if(!tie&&(strong||tentative)){
-          matches=[...new Set([winner.card,...matches,...Visual.choices(hits)])].slice(0,120);
-        }else if(winner.score>.7){
-          matches=[...new Set([...matches.slice(0,1),...hits.filter(h=>h.score>.68).map(h=>h.card),...matches])].slice(0,120);
+        const score=winner.combined??winner.score;
+        const gap=score-(hits[1]?.combined??hits[1]?.score??0);
+        const supported=matches.includes(winner.card);
+        const corrected=winner.personal>=.88&&winner.personalMargin>=.075;
+        const strong=!winner.conflict&&(Visual.certain(hits)||
+          (score>=.72&&gap>.07&&supported&&winner.score>=.57));
+        const usable=score>=.6&&winner.score>=.46;
+        const printed=/\d\s*\/\s*\d/.test(text);
+        const tied=first&&hits.find(h=>h.card===first&&
+          (h.combined??h.score)>=score-.055);
+        const head=corrected&&!printed?winner.card:tied?first:
+          strong||usable&&(!first||(!printed&&(winner.card.key===first.key||gap>.09)))?winner.card:first;
+        const alternatives=hits.filter(h=>h.personal>=.76||(h.combined??h.score)>.56).map(h=>h.card);
+        if(head||alternatives.length){
+          matches=[...new Set([head,...alternatives,...matches].filter(Boolean))].slice(0,120);
+          if(strong||corrected||usable||!first)
+            return {matches,checked:!!strong&&matches[0]===winner.card,text};
         }
-        if(strong||tie||tentative)return {matches,checked:!!strong&&matches[0]===winner.card,text};
       }
       const checked=!!matches.length&&matches.slice(0,12).some(c=>c.image&&!Visual.has(c.id))
         &&await comparePrintings(img,matches,text);
@@ -364,9 +426,9 @@ globalThis.Scanner = (() => {
     }
   }
   async function identify(input,valid=()=>true){
-    const {matches,checked,text=''}=await rankCard(input,valid);
+    const {matches,checked,text='',learned=false}=await rankCard(input,valid);
     if(!checked&&input.setHint)Stack.prioritizeSet(matches,input.setHint,text);
-    return {matches,checked};
+    return {matches,checked,learned};
   }
-  return {start,stop,capture,read,configure,comparePrintings,identify,aligned};
+  return {start,stop,capture,read,configure,comparePrintings,identify,aligned,lesson,fromThumbnail};
 })();

@@ -5,6 +5,7 @@ globalThis.Framing=(()=>{
   const presets={
     holder: {x:.409,y:.589,width:.317,height:.317},
     tray: {x:.409,y:.589,width:.354,height:.354},
+    search: {x:.409,y:.561,width:.48,height:.54},
     handheld:{x:.5,y:.5,width:.89,height:.89}
   };
   const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -176,6 +177,109 @@ globalThis.Framing=(()=>{
       return {uncertain:true};
     return {box:presets.holder,sample};
   }
+  // The live preview is fixed. Search a larger, low-resolution sensor crop
+  // for two opposing borders as the card descends through the guide.
+  function trackTray(rgba,w,h){
+    const {holder,search}=presets;
+    const gray=i=>(rgba[i]*3+rgba[i+1]*6+rgba[i+2])*.1;
+    function axis(size,stride,step,span,center,length,other,vertical,sides){
+      const ext=size*length,origin=size*center;
+      const start=origin-ext/2,end=origin+ext/2;
+      function lines(expected){
+        const list=[];
+        const lo=Math.max(3,Math.round(expected-ext*(vertical?.386:.185)));
+        const hi=Math.min(size-4,Math.round(expected+ext*(vertical?.225:.185)));
+        for(let k=lo;k<=hi;k++){
+          let total=0,count=0;
+          for(let n=0;n<28;n++){
+            const i=4*(k*stride+Math.round(span*(other+.34*(n/27-.5)))*step);
+            const d=gray(i-8*stride)-gray(i+8*stride);
+            if(Math.abs(d)>11){
+              total+=Math.max(-40,Math.min(40,d));
+              count++;
+            }
+          }
+          if(count>=17&&Math.abs(total)>255)list.push({k,strength:Math.abs(total)/28});
+        }
+        return list;
+      }
+      const near=lines(start),far=lines(end);
+      let best=0,pair=null;
+      for(const a of near)for(const b of far){
+        const scale=(b.k-a.k)/ext;
+        if(Math.abs(scale-1)>.12)continue;
+        const shift=((a.k+b.k)*.5-origin)/ext;
+        // The edge of the holder and the rules box can look like horizontal
+        // card borders. Prefer a pair whose endpoints meet both side edges.
+        const support=sides?sideSupport(sides,a.k,b.k):0;
+        const score=a.strength+b.strength-205*Math.abs(scale-1)-18*Math.abs(shift)+support;
+        if(score>best&&score>24){
+          best=score;
+          pair={scale,shift,lo:a.k,hi:b.k};
+        }
+      }
+      return pair;
+    }
+    function sideSupport(sides,a,b){
+      let total=0;
+      for(const edge of [sides.lo,sides.hi]){
+        for(const d of [5,10,15]){
+          const contrast=y=>{
+            if(y<0||y>=h)return 0;
+            const k=4*(y*w+edge);
+            return Math.min(50,Math.abs(gray(k-20)-gray(k+20)));
+          };
+          total+=contrast(a+d)+contrast(b-d)-contrast(a-d)-contrast(b+d);
+        }
+      }
+      return total*.13;
+    }
+    const cx=(holder.x-search.x)/search.width+.5,cy=(holder.y-search.y)/search.height+.5;
+    let y=axis(h,w,1,w,cy,holder.height/search.height,cx,true);
+    const x=axis(w,1,w,h,cx,holder.width/search.width,cy+(y?.shift||0)*holder.height/search.height,false);
+    if(x)y=axis(h,w,1,w,cy,holder.height/search.height,(x.lo+x.hi)/(2*w),true,x)||y;
+    if(!x&&!y)return holder;
+    const agree=x&&y&&Math.abs(x.scale-y.scale)<.055;
+    const scale=agree&&Math.abs((x.scale+y.scale)*.5-1)>.066?(x.scale+y.scale)*.5:1;
+    const dx=x&&Math.abs(x.shift)>.025?x.shift:0;
+    const dy=y&&Math.abs(y.shift)>.025?y.shift:0;
+    return {x:holder.x+dx*holder.width,y:holder.y+dy*holder.height,
+      width:holder.width*scale,height:holder.height*scale,tracked:!!agree,dx,dy};
+  }
+  // Recent lateral travel matters even at the instant a moving card
+  // reverses direction. This guard is independent of vertical movement.
+  class SideMotion {
+    reset(){this.last=null;this.until=0;}
+    moving(box,time){
+      if(!box){this.reset();return false;}
+      if(this.last&&time-this.at<230&&Math.abs(box.x-this.last.x)>.043*presets.holder.width)
+        this.until=time+240;
+      this.last=box;
+      this.at=time;
+      return time<this.until;
+    }
+  }
+  // A rapid downward insertion can change the stability anchor on every
+  // frame. Require the same clear ID at two fully tracked positions, movement
+  // into the tray, and very little side-to-side movement.
+  class DropMatch {
+    reset(){this.previous=null;this.older=null;}
+    vote(box,id,time){
+      if(!id||!box?.tracked){this.reset();return false;}
+      const prev=this.previous,older=this.older;
+      this.older=prev;
+      this.previous={box,id,time};
+      if(!prev||prev.id!==id||time<=prev.time||time-prev.time>180)return false;
+      const dy=box.dy-prev.box.dy;
+      if(prev.box.dy<-.045&&dy>=.028&&dy<.3&&box.dy>=-.12&&box.dy<=.035&&
+          Math.abs(box.dx-prev.box.dx)<.05&&Math.abs(box.dx)<.13)return true;
+      // Let strong, consistent identity survive a small wobble near the
+      // center even if moving edges restart the ordinary pixel stability test.
+      return !!older&&older.id===id&&time-older.time>=110&&time-older.time<=300&&
+        Math.abs(box.dx)<.085&&Math.abs(box.dy)<.10&&[prev,older].every(p=>
+          Math.abs(p.box.dx-box.dx)<.042&&Math.abs(p.box.dy-box.dy)<.042);
+    }
+  }
   // Locate opposing borders within the wider saved crop. Only the recognition
   // image is aligned. Neither the live view nor the original scan can move.
   function alignTray(rgba,w,h){
@@ -231,7 +335,7 @@ globalThis.Framing=(()=>{
           lighting=clamp(lighting/frame.sample.length,-18,18);
         }
         for(let i=0;i<frame.sample.length;i++) diff+=Math.abs(first.sample[i]-frame.sample[i]-lighting);
-        changed=diff/frame.sample.length>(this.fixed?5.5:12) || Math.hypot(a.x-b.x,a.y-b.y)>a.width*.022 ||
+        changed=diff/frame.sample.length>(this.fixed?5.5:12) || Math.hypot(a.x-b.x,a.y-b.y)>a.width*(this.fixed?.009:.022) ||
           Math.abs(a.width-b.width)+Math.abs(a.height-b.height)>a.width*.06;
       }
       if(changed){this.first=frame;this.since=time;this.frames=0;}
@@ -296,6 +400,6 @@ globalThis.Framing=(()=>{
     }
     get waitingForSwap(){return !!this.previous && !this.hold.first;}
   }
-  return {W,H,presets,viewport,cropRect,zoom,detect,inspectHolder,alignTray,SteadyCard,BatchTracker,LiveMatch};
+  return {W,H,presets,viewport,cropRect,zoom,detect,inspectHolder,trackTray,DropMatch,SideMotion,alignTray,SteadyCard,BatchTracker,LiveMatch};
 })();
 

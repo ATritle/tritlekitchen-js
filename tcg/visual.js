@@ -5,7 +5,7 @@
 globalThis.Visual=(()=>{
   const size=220;
   let vectors,loading,rankFeatures;
-  const cards=[],covered=new Set();
+  const cards=[],covered=new Map();
   function normalize(a,start,end,weight){
     let mean=0,sum=0;
     for(let i=start;i<end;i++)mean+=a[i];
@@ -33,12 +33,13 @@ globalThis.Visual=(()=>{
         data[offset+2*j+1]=(byte&15)-8;
       }
       balance(data,offset);
-      cards.push(card);covered.add(id);
+      covered.set(id,cards.length);cards.push(card);
       if(i%1600===1599)await new Promise(resolve=>setTimeout(resolve,0));
     }
     globalThis.artIndex=null;
     vectors=data.subarray(0,cards.length*size);
     rankFeatures=CardMatcher.create(vectors,globalThis.CardModel);
+    HolderLearning.fit();
   }
   function warm(){
     return loading??=new Promise((resolve,reject)=>{
@@ -47,12 +48,18 @@ globalThis.Visual=(()=>{
       script.onload=resolve;script.onerror=reject;document.head.append(script);
     }).then(unpack).catch(()=>{loading=null;});
   }
-  function sample(image){
+  function reference(id){
+    const i=covered.get(id);
+    if(i===undefined||!vectors)return null;
+    return vectors.subarray(i*size,(i+1)*size);
+  }
+  function sample(image,area){
     const w=160,h=224,canvas=document.createElement('canvas');
     canvas.width=w;canvas.height=h;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
     ctx.imageSmoothingQuality='high';
-    ctx.drawImage(image,0,0,w,h);
+    if(area)ctx.drawImage(image,...area,0,0,w,h);
+    else ctx.drawImage(image,0,0,w,h);
     const pixels=ctx.getImageData(0,0,w,h).data;
     canvas.width=canvas.height=0;
     const a=new Float32Array(size);
@@ -71,28 +78,66 @@ globalThis.Visual=(()=>{
       }
     }
     region(.11,.41,6,true);region(.54,.36,4,false);
+    let contrast=0;
+    for(let i=0;i<180;i++)contrast+=Math.abs(a[i]-a[i%60<30?i+30:i-30]);
     balance(a);
+    a.detail=contrast/180;
     return a;
   }
   function hits(rows){
-    if(!rows?.length||rows[0].score<.48)return [];
+    if(!rows?.length||(rows[0].score<.48&&!(rows[0].combined>.58)))return [];
     return rows.map(row=>({...row,card:cards[row.i]}));
   }
-  function rank(image){
-    return vectors?hits(rankFeatures(sample(image))):[];
+  function trainingPair(image,wide){
+    const aligned=sample(image),fixed=sample(wide);
+    if(aligned.detail<5||fixed.detail<4)return null;
+    return {aligned,fixed};
+  }
+  function queryData(image,wide){
+    if(!wide||!HolderLearning.active||!HolderLearning.count)return {target:sample(image)};
+    const pair=trainingPair(image,wide);
+    if(!pair)return {target:sample(image)};
+    return {target:HolderLearning.calibrated(pair.aligned),personal:HolderLearning.predict(pair)};
+  }
+  function rank(image,wide){
+    const {target,personal}=queryData(image,wide);
+    return HolderLearning.combine(vectors?hits(rankFeatures(target)):[],personal);
+  }
+  // A sleeve edge or internal frame can win the border search. Try a small
+  // set of plausible crops before invoking OCR on a low-confidence capture.
+  async function refine(wide,rows,valid){
+    if(!wide||!vectors||certain(rows)||rows[0]?.personal>.88||rows[0]?.combined>.8)return rows;
+    const pool=new Map(rows.map(hit=>[hit.card.id,hit]));
+    const w=wide.width,h=wide.height;
+    const scales=[[0,0,.895],[0,0,.845],[0,0,.956],[0,-.043,.895],[0,.043,.895],[-.043,0,.895],[.043,0,.895]];
+    for(const [dx,dy,s] of scales){
+      if(!valid())return [];
+      const target=sample(wide,[w*((1-s)/2+dx),h*((1-s)/2+dy),w*s,h*s]);
+      for(const hit of hits(rankFeatures(target))){
+        const old=pool.get(hit.card.id);
+        if(!old||hit.combined>old.combined)pool.set(hit.card.id,{...hit,extraCrop:true});
+      }
+      if(pool.size&&[...pool.values()].some(h=>h.combined>.89))break;
+      await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    return [...pool.values()].sort((a,b)=>b.combined-a.combined).slice(0,12);
   }
   function certain(rows){
+    if(rows[0]?.learned)return true;
+    if(rows[0]?.extraCrop&&rows[0].combined<.78)return false;
+    if(rows[0]?.conflict)return false;
     return CardMatcher.certain(rows,globalThis.CardModel);
   }
   // One worker per open viewfinder. Photos and restored drafts can still be
   // recognized independently. A worker failure falls back to the local ranker.
   function live(){
-    let worker,pending,timeout,closed=false;
+    let worker,pending,timeout,personal,closed=false;
     function finish(rows){
       clearTimeout(timeout);
       const resolve=pending;
       pending=null;
-      resolve?.(hits(rows));
+      resolve?.(HolderLearning.combine(hits(rows),personal));
+      personal=null;
     }
     function dispose(){
       worker?.terminate();
@@ -109,10 +154,12 @@ globalThis.Visual=(()=>{
       }catch{dispose();}
     });
     return {
-      query(image){
+      query(image,wide){
         if(closed||pending||!vectors)return null;
-        const target=sample(image);
-        if(!worker)return Promise.resolve(hits(rankFeatures(target)));
+        const data=queryData(image,wide);
+        const {target}=data;
+        personal=data.personal;
+        if(!worker)return Promise.resolve(HolderLearning.combine(hits(rankFeatures(target)),personal));
         return new Promise(resolve=>{
           pending=resolve;
           timeout=setTimeout(dispose,1200);
@@ -127,7 +174,7 @@ globalThis.Visual=(()=>{
   // A strong title plus a distinctive illustration can resolve reflections
   // without reading tiny numbers. A near-tied reprint still needs its number.
   function titleMatch(hits,text){
-    if(!hits.length||!text)return null;
+    if(!hits.length||!text||hits[0]?.conflict)return null;
     const names=[];
     for(const line of text.split(/\r?\n/)){
       const words=Stack.clean(line).split(' '),last=words.at(-1);
@@ -150,5 +197,5 @@ globalThis.Visual=(()=>{
     return [...new Set([best,...hits.slice(1).filter(x=>x.score>.7).map(x=>x.card),
       ...Stack.all.filter(c=>c.key===best.key),...hits.map(x=>x.card)])].slice(0,120);
   }
-  return {warm,live,rank,certain,titleMatch,choices,has:id=>covered.has(id),get ready(){return !!vectors;}};
+  return {warm,live,rank,refine,certain,titleMatch,choices,trainingPair,reference,has:id=>covered.has(id),get ready(){return !!vectors;}};
 })();
