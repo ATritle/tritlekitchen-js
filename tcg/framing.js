@@ -289,7 +289,10 @@ globalThis.Framing=(()=>{
         }
         if(vertical<(refine?450:345))continue;
         const pos=refine?refine.u:0;
-        pair(fitX,false,width,pos,refine?6:cw*.225);
+        // The coarse pass can land on the inside of the silver rim. Its
+        // outside edge can be more than six pixels away on a tall stack.
+        // Include a full rim and rounding error when refining the panel.
+        pair(fitX,false,width,pos,refine?Math.ceil(width*.055):cw*.225);
         if(fitX.weak<35)continue;
         const scale=height/ch;
         const support=vertical+fitX.score*.52;

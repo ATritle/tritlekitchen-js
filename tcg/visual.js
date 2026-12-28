@@ -119,6 +119,18 @@ globalThis.Visual=(()=>{
     if(!rows?.length||(rows[0].score<.48&&!(rows[0].combined>.58)))return [];
     const ranked=rows.map(row=>({...row,card:cards[row.i]}));
     const [best,next]=ranked;
+    if(image?.tight&&image.panel&&next&&best.card.key===next.card.key&&
+       best.combined-next.combined<.04&&next.combined>=.76&&next.score>=.7&&
+       best.combined-(ranked[2]?.combined||0)>.08&&numbers.has(best.card.id)&&numbers.has(next.card.id)){
+      const choice=resolvePair(image,best.card,next.card);
+      if(choice){
+        if(choice===next.card)[ranked[0],ranked[1]]=[next,best];
+        ranked[0].printVerified=true;
+      }
+      // An obscured or contradictory number must not fall through to
+      // confirmation by the set box alone.
+      return ranked;
+    }
     // Reused illustrations can be too close for visual confirmation. Check
     // the printed set box on the same frame, only for strong cross-set ties.
     if(image?.width&&next&&best.card.key===next.card.key&&CardMatcher.needsPrint(ranked)&&
@@ -188,22 +200,112 @@ globalThis.Visual=(()=>{
     }
     return dot/Math.sqrt(Math.max(1e-8,aa*bb));
   }
+  // Check the printed Ancient/Future lettering only for catalog entries
+  // whose public image has the same panel. These are not variant stamps.
+  const traits=new Map(),numbers=new Map();
+  function normalized(bits){
+    const ref=Float32Array.from(atob(bits),s=>s.charCodeAt(0));
+    const mean=ref.reduce((a,b)=>a+b,0)/ref.length;
+    const norm=Math.sqrt(ref.reduce((n,x)=>n+(x-mean)**2,0));
+    for(let i=0;i<ref.length;i++)ref[i]=(ref[i]-mean)/norm;
+    return ref;
+  }
+  for(const {ids,bits,numbers:prints} of Object.values(globalThis.TraitLogos||{})){
+    const ref=normalized(bits);
+    for(const id of ids)traits.set(id,ref);
+    for(const [id,code] of Object.entries(prints))numbers.set(id,normalized(code));
+  }
+  function traitScore(image,id){
+    const ref=traits.get(id);
+    if(!ref)return 0;
+    const canvas=document.createElement('canvas'),w=canvas.width=49,h=canvas.height=19;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(image,-106,-19,160,224);
+    const p=ctx.getImageData(0,0,w,h).data;
+    canvas.width=canvas.height=0;
+    const gray=new Float32Array(w*h);
+    for(let i=0;i<gray.length;i++)gray[i]=(p[4*i]+2*p[4*i+1]+p[4*i+2])*.25;
+    let best=0;
+    // At holder resolution half a pixel can move a whole letter stroke.
+    for(let y=0;y<=8;y+=.5)for(let x=0;x<=8;x+=.5){
+      let sum=0,sq=0,dot=0,k=0;
+      const first=Math.floor(y)*w+Math.floor(x),dx=Number(x%1!==0),dy=y%1?w:0;
+      for(let j=0;j<11;j++)for(let i=0;i<41;i++){
+        const at=first+j*w+i;
+        const v=(gray[at]+gray[at+dx]+gray[at+dy]+gray[at+dx+dy])*.25;
+        sum+=v;sq+=v*v;dot+=ref[k++]*v;
+      }
+      best=Math.max(best,dot/Math.sqrt(Math.max(k*100,sq-sum*sum/k)));
+    }
+    return best;
+  }
+  // A few Prismatic Evolutions reprints reuse both illustration and logo.
+  // Resolve only a clear two-card tie. Require the set lettering and the
+  // complete printed fraction to agree on the same candidate.
+  function resolvePair(image,a,b){
+    if(a.set===b.set||traits.get(a.id)!==traits.get(b.id)||traitScore(image,a.id)<.62)return;
+    const canvas=document.createElement('canvas'),w=canvas.width=70,h=canvas.height=34;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(image,-53,-518,400,560);
+    const p=ctx.getImageData(0,0,w,h).data;
+    canvas.width=canvas.height=0;
+    const gray=new Float32Array(w*h);
+    for(let i=0;i<gray.length;i++)gray[i]=(p[4*i]+2*p[4*i+1]+p[4*i+2])*.25;
+    for(let i=0;i<gray.length-w-1;i++)gray[i]=(gray[i]+gray[i+1]+gray[i+w]+gray[i+w+1])*.25;
+    function match(card){
+      const ref=numbers.get(card.id);
+      let best=0;
+      for(let y=0;y<=20;y++)for(let x=0;x<=20;x++){
+        let sum=0,sq=0,dot=0,k=0;
+        for(let j=0;j<14;j+=2)for(let i=0;i<50;i+=2){
+          const v=gray[(y+j)*w+x+i];
+          sum+=v;sq+=v*v;dot+=v*ref[k++];
+        }
+        best=Math.max(best,dot/Math.sqrt(Math.max(k*100,sq-sum*sum/k)));
+      }
+      return best;
+    }
+    const first=match(a),second=match(b);
+    const best=Math.max(first,second),gap=Math.abs(first-second);
+    // The dark strip above outlined digits is the same on both prints.
+    // For near-exact fractions compare the residual error as well as the
+    // raw margin, and require a wider lead from the set box below.
+    const outlined=best>.91&&gap>.035&&gap>.52*(1-best);
+    if(best<.71||(!outlined&&gap<.085))return;
+    const selected=first>second?a:b,other=first>second?b:a;
+    const code=CardFinish.readCode(image,selected.set.id,true);
+    const alternate=CardFinish.readCode(image,other.set.id);
+    if(!(code?.setMargin>.01)||!alternate)return;
+    const lead=Math.max(code.light,code.dark)-Math.max(alternate.light,alternate.dark);
+    if(lead>(gap<.085 ? .075 : .05))return selected;
+  }
   // Only corroborate the leading candidate on a tracked standard layout.
   // Require the same winner under both comparisons and a distinct set code.
   function panelMatch(image,rows){
     const best=rows[0];
     if(!image.panel||!best||best.conflict||best.personal||best.extraCrop||
        (CardMatcher.needsPrint(rows)&&best.card.set.id===rows[1]?.card.set.id)||
-       !(best.score>=.55&&best.combined>=.62&&rows[1]&&best.combined-rows[1].combined>=.12)||
-       !['sv','me'].includes(best.card.set.series)||Energy.type(best.card))return false;
+       !rows[1]||!['sv','me'].includes(best.card.set.series)||Energy.type(best.card))return false;
+    const gap=best.combined-rows[1].combined;
+    const standard=best.score>=.55&&best.combined>=.62&&gap>=.12;
+    const trait=traits.has(best.card.id)&&best.score>=.49&&best.combined>=.58&&gap>=.10&&
+      !CardMatcher.needsPrint(rows);
+    if(!standard&&!trait)return false;
     const target=sample(image);
     const score=columnContrast(target,reference(best.card.id));
-    if(score<.72||rows.slice(1).some(r=>columnContrast(target,reference(r.card.id))>score-.10))return false;
+    if(score<.72)return false;
+    const lead=score-Math.max(...rows.slice(1).map(r=>columnContrast(target,reference(r.card.id))));
+    if(lead<.10)return false;
     const code=CardFinish.readCode(image,best.card.set.id,true);
     // At reduced resolution similar codes lose separation. Only accept a
     // closer runner-up if the artwork independently clears a higher bar.
-    return code?.setConfirmed===true||(code?.setMargin>.025&&score>=.90&&
-      best.combined>=.67&&best.combined-rows[1].combined>=.20);
+    if(standard&&(code?.setConfirmed||(code?.setMargin>.025&&score>=.90&&
+       best.combined>=.67&&gap>=.20)))return true;
+    // Foil can hide part of the artwork. Require strong agreement on the
+    // remaining illustration, a distinct set code and the expected logo.
+    return trait&&score>=.78&&lead>=.14&&code?.setMargin>.035&&
+      Math.max(code.light,code.dark)>.75&&traitScore(image,best.card.id)>=.62;
   }
   // One worker per open viewfinder. Photos and restored drafts can still be
   // recognized independently. A worker failure falls back to the local ranker.
