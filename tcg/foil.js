@@ -163,17 +163,41 @@ globalThis.CardFinish=(()=>{
     const options=Binder.variants(id,q);
     const unknown={variant:'unknown',title:'Unspecified',source:'review'};
     if(!evidence||(!Binder.mask(id)&&!Object.keys(q?.variants||{}).some(k=>k!=='unknown')))return unknown;
-    const {code,reflection}=evidence;
+    const {code,reflection,stamp}=evidence;
+    const slots=globalThis.Prints?.options(id);
+    const logos=globalThis.Stamps?.choices(id)||[];
+    if(logos.length){
+      if(stamp===true){
+        const choices=logos.length===1?logos:logos.filter(t=>code==='reverse'?t.kind==='reverse-holofoil':
+          code==='regular'?t.kind!=='reverse-holofoil':false);
+        if(choices.length!==1)return unknown;
+        const {key:variant,title}=choices[0];
+        return {variant,title,source:'stamp'};
+      }
+    }
     const kinds=new Map();
     for(const [variant,{title}] of Object.entries(options)){
+      const meta=slots?.[variant];
+      if(meta?.jumbo||meta?.staff||meta?.logo&&stamp===false)continue;
       const type=Binder.kind({variant,title});
       if(type)kinds.set(type,[...(kinds.get(type)||[]),variant]);
     }
     const select=(type,source)=>{
       const keys=kinds.get(type)||[];
+      // A reverse set box alone cannot identify the pattern on the foil.
+      if(keys.length>1&&keys.some(k=>/^(poke|master)ball$/.test(slots?.[k]?.foil)))return unknown;
+      if(stamp==null&&keys.some(k=>slots?.[k]?.logo)){
+        if(keys.length!==1||!['code','reflection'].includes(source))return unknown;
+        return {variant:keys[0],title:options[keys[0]].title,source};
+      }
       const key={1:'normal',2:'holofoil',4:'reverse-holofoil'}[type];
       const variant=keys.includes(key)?key:keys.find(k=>k==='unlimited'||k==='unlimited-holofoil');
-      return variant?{variant,title:options[variant].title,source}:unknown;
+      if(variant)return {variant,title:options[variant].title,source};
+      // A sole explicit tinsel treatment can be resolved by a reliable
+      // holo reading. Other patterns need manual confirmation.
+      if(keys.length===1&&slots?.[keys[0]]?.foil==='tinsel')
+        return {variant:keys[0],title:options[keys[0]].title,source};
+      return unknown;
     };
     if(kinds.size===1)return select(kinds.keys().next().value,'catalog');
     if(code==='reverse'){
@@ -192,6 +216,7 @@ globalThis.CardFinish=(()=>{
   // A reverse and a regular copy can have identical artwork. Require two
   // strong readings of the opposite box before releasing the duplicate lock.
   function opposite(last,sample,at){
+    if(globalThis.Stamps?.changed(last,sample,at))return true;
     if(!last?.set||at-last.at<90)return false;
     const m=readCode(sample,last.set);
     last.hits=m?.side&&m.side!==last.side&&Math.max(m.light,m.dark)>.68&&
@@ -208,7 +233,11 @@ globalThis.CardFinish=(()=>{
       Object.assign(image.finishRecord,{set:card.set.id,side:code,hits:0,at:performance.now()});
     }
     const reflection=image.glint?.id===card.id?image.glint.variant:null;
-    return {code,reflection};
+    const stamp=globalThis.Stamps?.detect(image,card.id);
+    if(stamp!=null&&image.finishRecord)Object.assign(image.finishRecord,{
+      stampID:card.id,stamped:stamp,stampHits:0,stampTime:performance.now()
+    });
+    return stamp==null?{code,reflection}:{code,reflection,stamp};
   }
   return {toggle,get enabled(){return enabled;},sample,compare,Trail,readCode,decide,inspect,opposite};
 })();

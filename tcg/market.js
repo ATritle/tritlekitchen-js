@@ -83,7 +83,8 @@ globalThis.Market=(()=>{
     el.innerHTML='<div class="row"><h3>Recent sales</h3>'+tabs([7,30,90,180],range,'range')+'</div>'+
       '<div class="source-row">'+tabs(['Both','TCGplayer','eBay'],source,'sourceMarket')+
       (hasFinish?'<button class="finish-filter" aria-pressed="'+!!ctx.onlyFinish+'" data-market="onlyFinish">'+(ctx.onlyFinish?finishName[finish]:'All finishes')+' '+icon('ChevronDown',13)+'</button>':'')+'</div>'+
-      '<small>Ungraded · All conditions · '+(ctx.onlyFinish?finishName[finish]+' only':'All reported finishes')+'</small>'+
+      '<small>Ungraded · All conditions · '+(ctx.onlyFinish?finishName[finish]+' only':
+        (ctx.shared?'Shared listing · ':'')+'All reported finishes')+'</small>'+
       (n?'<div class="sale-stats"><strong>'+money(avg)+'</strong><small>avg · '+count(n,'sale')+'</small>'+
         (move!=null?'<b class="'+(move<0?'down':'')+'">'+(move>=0?'+':'')+move.toFixed(1)+'%</b>':'')+'</div>'+
         '<div class="plot" role="slider" tabindex="0" aria-label="Daily average sale price" aria-valuemin="0"></div>'+
@@ -104,27 +105,31 @@ globalThis.Market=(()=>{
     serial++;
     observer?.disconnect();clearTimeout(timer);
   }
-  function mount(ctx,product,key,title){
+  function mount(ctx,product,key,title,shared=false,ambiguous=false){
     stop();
     const el=document.querySelector('#market');
     if(!el)return;
     const ticket=serial;
-    const finish=stamp[Binder.kind({variant:key,title})];
+    const finish=ambiguous?'':stamp[Binder.kind({variant:key,title})];
     const hint=msg=>{el.innerHTML='<h3>Recent sales</h3><p class="note">'+msg+'</p>';};
     if(!product){
       hint(ctx.loading?'Checking product…':'No linked TCGplayer product for this variant. Check completed listings on eBay.');
       return;
     }
-    if(ctx.marketKey!==key){ctx.marketKey=key;ctx.onlyFinish=false;}
+    if(ctx.marketKey!==key||ctx.shared!==shared||ctx.ambiguous!==ambiguous){
+      ctx.ambiguous=ambiguous;
+      ctx.marketKey=key;ctx.shared=shared;ctx.onlyFinish=!!(shared&&finish);
+    }
     const saved=cache.get(product);
     const render=data=>{
       if(ticket!==serial||ctx!==overlay||!el.isConnected)return;
+      if(shared&&ctx.onlyFinish&&!data.days.some(r=>r.f===finish))ctx.onlyFinish=false;
       display(el,data,ctx,finish);
-      const ebayAvg=summarize(data,90,'eBay','');
+      const ebayAvg=summarize(data,90,'eBay',shared?finish:'');
       const tag=$('#ebay-value');
-      if(tag&&ebayAvg.n){
+      if(tag&&ebayAvg.n&&(!shared||finish)){
         tag.textContent=money(ebayAvg.avg)+' avg';
-        tag.closest('a').title='90-day ungraded average across all reported finishes. View sold listings.';
+        tag.closest('a').title=shared?'90-day ungraded average for this finish.':'90-day ungraded average for this product.';
       }
     };
     if(saved&&Date.now()-saved.loaded<3600000){render(saved.data);return;}

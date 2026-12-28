@@ -21,7 +21,9 @@ globalThis.Batch=(()=>{
     // A device short on local storage can finish identification before
     // the photo has been written to IndexedDB. Signal once it is safe.
     if(missingPhotos.has(item)){deferredFeedback.set(item,guide);return;}
-    if(item.id&&item.confirmed)flashMatch(guide);
+    const needsReview=item.variant==='unknown'&&Object.values(Prints.options(item.id)||{}).some(
+      v=>v.logo||v.foil==='pokeball'||v.foil==='masterball');
+    if(item.id&&item.confirmed&&!needsReview)flashMatch(guide);
     else flashScan(guide,false);
   }
   function saved() {return !saveError&&!missingPhotos.size;}
@@ -127,7 +129,7 @@ globalThis.Batch=(()=>{
   }
   // Store only the verdict and its small evidence flags with the local
   // draft. The existing account sync carries the selected variant.
-  const origins={catalog:'Only finish listed',code:'Set code',reflection:'Reflections',review:'Check finish'};
+  const origins={stamp:'Logo detected',catalog:'Only finish listed',code:'Set code',reflection:'Reflections',review:'Check finish'};
   function estimate(item){
     if(!Stack.holoOnly(item.id)&&(!item.inspectFinish||!item.id||item.finishSource==='manual'))return;
     const pick=CardFinish.decide(item.id,priceFor(item.id),item.finishEvidence);
@@ -243,7 +245,8 @@ globalThis.Batch=(()=>{
   function reviewRow(item) {
     const {key,id,thumb,pending,condition,qty}=item;
     const c=byID.get(id),q=priceFor(id),k=variantOf(item);
-    const p=q?.variants[k],variants=Stack.holoOnly(id)?Binder.options(id):
+    const p=q?.variants[k],variants=Stack.holoOnly(id)?Binder.options(id):Prints.options(id)?
+      {...Binder.variants(id,q,item.variant?[item]:[]),...(['auto','unknown'].includes(k)?{[k]:{title:k==='auto'?'Auto':'Check finish'}}:{})}:
       {...Binder.options(id),...printingOptions(q,k,k==='auto'?'Auto':item.title)};
     const finish=finishNote(item);
     const meta=c?esc([displayCode(c.set),number(c),c.set.name].filter(Boolean).join(' · ')):pending?'You can keep scanning':'Search by name or number';

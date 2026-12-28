@@ -47,7 +47,7 @@ function persistBatch(values,batchID) {
     let entries=state.entries;
     for(const value of values) {
       entries=upsert(entries,value);
-      if(!state.prices[value.id]&&seedPrices[value.id])state.prices[value.id]=seedPrices[value.id];
+      if(!state.prices[value.id]&&priceFor(value.id))state.prices[value.id]=priceFor(value.id);
     }
     await writeState({...state,entries,lastBatch:batchID});
     state.lastBatch=batchID;
@@ -146,12 +146,13 @@ function number(c) {
   const total=String(c.set.official).padStart(digits,'0');
   return '#' + decodeURIComponent(c.num)+(c.set.official && !['sve','mee'].includes(c.set.id) && !c.set.name.includes('Promo')?'/'+total:'');
 }
-const priceFor=id=>state.prices[id]||seedPrices[id]||byID.get(id)?.snapshot;
+const priceFor=id=>state.prices[id]||seedPrices[id]||byID.get(id)?.snapshot||Prints.join(id);
 const quoteFor=(id,key)=>priceFor(id)?.variants[key||preferred(priceFor(id))];
 const owned=id=>state.entries.reduce((n,e)=>n+(e.id===id?e.qty:0),0);
 function tile(c,e,showHeart=false) {
-  const p=quoteFor(c.id,e?.variant);
   const held=state.entries.filter(entry=>entry.id===c.id);
+  const selected=e?.variant||(held.length===1?held[0].variant:'');
+  const p=quoteFor(c.id,selected);
   const qty=held.reduce((sum,t)=>sum+t.qty,0);
   const quick=e&&held.length===1;
   const control=quick?`<div class="tile-qty"><button data-do="copy-less" data-id="${esc(c.id)}" aria-label="Decrease ${esc(c.name)} quantity">${icon('Minus',16)}</button><output>${qty}</output><button data-do="copy-more" data-id="${esc(c.id)}" aria-label="Increase ${esc(c.name)} quantity">${icon('Plus',16)}</button></div>`:e?`<button class="edit-copies" data-do="card" data-id="${esc(c.id)}">${icon('Pencil',13)} Edit copies</button>`:'';
@@ -164,7 +165,7 @@ function tile(c,e,showHeart=false) {
       ${!e&&route.page!=='set'?'<small>'+esc(c.set.name)+'</small>':''}
       <small class="print-ref">${displayCode(c.set)?esc(c.set.code)+' ':''}${esc(number(c))}</small>
       ${e?front?`<small>${count(held.length,'entry','entries')} · ${copyCount(qty)}</small>`:`<small>${esc(variant)}</small><small>${esc(e.condition)}</small>`:''}
-      ${front&&e?`<b class="unit">${held.every(v=>quoteFor(v.id,v.variant)?.market!=null)?money(totals(held,state.prices).value)+' total':'—'}</b>`:p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(e?.variant)}">${money(p?.market)}</b>`:''}</span>
+      ${front?`<b class="unit">${held.every(v=>quoteFor(v.id,v.variant)?.market!=null)?money(totals(held,state.prices).value)+' total':'—'}</b>`:p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(selected)}">${money(p?.market)}</b>`:''}</span>
       ${e&&!front&&e.qty>1?`<span class="subtotal">${money(p?.market==null?null:p.market*e.qty)}<small>${copyCount(e.qty)}</small></span>`:''}
     </button>${control}${showHeart?heart(c.id,'tileheart'):''}
     </article>`;
@@ -266,10 +267,10 @@ function renderContents(){
     if (q) cards=search(q,cards);
     if (p==='search'&&!q) body+=section('Card spotlight');
     else if (p==='results'&&!q && cards.length) {
-      const c=cards.shift(), price=quoteFor(c.id);
+      const c=cards.shift(), price=quoteFor(c.id,route.finish);
       body+=section('Closest match')+`<button class="match" data-do="card" data-id="${esc(c.id)}">
         ${cardImage(c,true)}<span><strong>${esc(c.name)}</strong><small>${esc(c.set.name)} · ${number(c)}</small>
-        <b data-price="${esc(c.id)}">${money(price?.market)}</b>
+        <b data-price="${esc(c.id)}" data-key="${esc(route.finish||'')}">${money(price?.market)}</b>
         <small>TCGplayer · ${esc(price?.title||'Market price')}</small>
         <span class="link">Review card ${icon('ChevronRight',16)}</span></span></button>`;
       if(cards.length) body+=section('Other possible matches');
@@ -420,6 +421,7 @@ function detail(id,editing) {
   const copies=adding?[]:existing.map(e=>({...e}));
   const selected=copies.find(e=>keyOf(e)===editing)||copies[0];
   const ctx=overlay={id,adding,copies,variant:selected?.variant,dirty:false};
+  if(adding&&route.ids[0]===id&&route.finish)ctx.variant=route.finish;
   syncVariants(ctx);
   // A single scan adds a new copy. Browsing a set shows the actual counts.
   if(adding)ctx.copies.find(e=>e.variant===ctx.variant).qty=1;
@@ -454,7 +456,7 @@ function showDetail() {
       </section>
       <div id="quote"></div>
       <div id="market"></div>
-      <p class="note">TCGplayer market and listing prices in USD via ${c.seasonal?'TCGCSV · catalog snapshot':'TCGdex'}. The market quote covers the selected variant across conditions.</p>
+      <p class="note">TCGplayer prices in USD via ${c.seasonal?'TCGCSV':'TCGdex and dated TCGCSV snapshots'}. A dash means no price for this variant.</p>
     </div>
     ${overlay.adding?`<div class="savebar">${primary('save','Add to collection','Plus')}</div>`:''}`,{kind:'detail'});
   paintPrice();
@@ -476,7 +478,7 @@ function variantRows(){
   const {copies,variant}=overlay;
   return copies.map((row,i)=>{
     const {title,qty,condition}=row;
-    const symbol=Binder.badges([{variant:row.variant,title}]);
+    const symbol=Binder.badges([{id:overlay.id,variant:row.variant,title}]);
     const label=esc(title);
     return `<div class="variant-row" data-variant="${esc(row.variant)}" data-row="${i}">
       <div class="variant-label">
@@ -582,7 +584,7 @@ function paintFinish(card,key,title,q){
   const layout=kind===4?'reverse':kind===2?(full?'full':'holo'):'plain';
   art.dataset.finish=layout;
   art.dataset.frame=['base','gym','neo','ecard','lc'].includes(card.set.series)?'early':'standard';
-  const finish=kind===4?'Reverse holofoil':kind===2?'Holofoil':kind===1?'Normal':title;
+  const finish=Prints.badge({id:card.id,variant:key,title})?title:kind===4?'Reverse holofoil':kind===2?'Holofoil':kind===1?'Normal':title;
   label.textContent=finish+(kind===2||kind===4?' preview':photo?' · Listing image':'');
   label.title=title+(photo?' · TCGplayer listing image':'');
   img.alt=card.name+' · '+label.textContent;
@@ -594,14 +596,16 @@ function paintQuote(){
   const p=q?.variants[key],title=overlay.copies.find(e=>e.variant===key).title;
   paintFinish(byID.get(id),key,title,q);
   const date=p?.updated?new Date(p.updated).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):null;
-  const status=loading?'Checking prices…':failed?(date?'Saved price · '+date:'Price unavailable · Retry'):date?'Updated '+date:p?.market!=null?'Price date unavailable':'No quote for this variant';
-  const link=p?.product?'https://www.tcgplayer.com/product/'+p.product:'https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q='+encodeURIComponent(byID.get(id).name+' '+byID.get(id).num);
+  const status=loading?'Checking prices…':p?.snapshot?'TCGplayer snapshot · '+date:failed?(date?'Saved price · '+date:'Price unavailable · Retry'):date?'Updated '+date:p?.market!=null?'Price date unavailable':'No quote for this variant';
+  const link=p?.product?'https://www.tcgplayer.com/product/'+p.product:'https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q='+encodeURIComponent(byID.get(id).name+' '+byID.get(id).num+' '+byID.get(id).set.name+' '+title);
   target.innerHTML=`<div class="variant-heading price-heading"><h3>Prices · ${esc(title)}</h3><small>${esc(q?.rarity)}</small></div><div class="prices">
     <div><small>Market</small><strong>${money(p?.market)}</strong></div><div><small>Low</small><strong>${money(p?.low)}</strong></div><div><small>Mid</small><strong>${money(p?.mid)}</strong></div>
     </div><button class="date" data-do="retry-price">${icon('RefreshCw',13)} ${esc(status)}</button>
     <div class="markets"><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">TCGplayer ${icon('ArrowUpRight',14)}</a>
       <a href="${esc(Market.ebay(byID.get(id),title))}" target="_blank" rel="noopener noreferrer">eBay <span id="ebay-value">Sold listings</span> ${icon('ArrowUpRight',14)}</a></div>`;
-  Market.mount(overlay,p?.product,key,title);
+  const shared=p?.product?Object.entries(q.variants).filter(([k,v])=>k!==key&&v.product===p.product):[];
+  const ambiguous=shared.some(([variant,v])=>Binder.kind({variant,title:v.title})===Binder.kind({variant:key,title}));
+  Market.mount(overlay,p?.product,key,title,shared.length>0,ambiguous);
 }
 function adjustCopy(id,delta){
   const entries=state.entries.filter(e=>e.id===id);
@@ -677,7 +681,7 @@ function saveEntry(){
     if(empty)return;
     const entries=Binder.applyVariants(state.entries,id,rows,adding);
     if(!entries)throw RangeError('Quantity limit');
-    if(!state.prices[id]&&(seedPrices[id]||byID.get(id).snapshot))state.prices[id]=priceFor(id);
+    if(!state.prices[id]&&priceFor(id))state.prices[id]=priceFor(id);
     await writeState({...state,entries});
     state.entries=entries;
     Account.changed();
@@ -744,7 +748,7 @@ function settings() {
     <h3>Card scanner</h3>
     ${bridge?'':`<button data-do="learn-settings">Holder corrections <span>${HolderLearning.active?count(HolderLearning.count,'example'):'Off'} ${icon('ChevronRight',16)}</span></button>`}
     ${bridge?'':`<button data-do="foil-toggle" role="switch" aria-checked="${CardFinish.enabled}">Detect finishes in holder · Beta <span class="switch ${CardFinish.enabled?'active':''}"></span></button>
-    <p>Batch scans check the set code and reflections for Normal, Holofoil and Reverse holofoil. Check uncertain finishes in Review. Your selection always wins.</p>`}
+    <p>Checks printed set codes, artwork stamps and foil reflections. T = Tinsel, S = Stamped, PB = Poké Ball and MB = Master Ball. Confirm patterns and uncertain finishes in Review.</p>`}
     <button data-do="sound" role="switch" aria-checked="${ScanSound.enabled}">Scan sounds <span class="switch ${ScanSound.enabled?'active':''}"></span></button>
     ${bridge?'':'<p>A click means the card matched. Two descending beeps mean the scan needs review.</p>'}
     ${bridge?'':'<p class="permit-note">To keep camera access on iPhone, open this site in Safari. Tap the Page Menu, then Website Settings → Camera → Allow.</p>'}
@@ -886,7 +890,13 @@ async function readCard(source,input) {
     if(route.page==='results') back();
     const pair=source==='capture'&&input?.wideTray?Scanner.lesson(input):null;
     const example=pair?{source:crypto.randomUUID(),pair}:null;
-    navigate({page:'results',ids:matches.map(c=>c.id),example});
+    let finish;
+    if(checked&&input?.tight&&CardFinish.enabled&&matches[0]&&Stamps.choices(matches[0].id).length){
+      const evidence=CardFinish.inspect(input,matches[0],true);
+      const pick=CardFinish.decide(matches[0].id,priceFor(matches[0].id),evidence);
+      if(pick.variant!=='unknown')finish=pick.variant;
+    }
+    navigate({page:'results',ids:matches.map(c=>c.id),example,finish});
     if(checked&&matches.length)flashMatch($('#page'));
     else if(matches.length&&!bridge)flashScan($('#page'),false);
     if (matches.length) refresh([matches[0].id],false);
@@ -957,7 +967,7 @@ document.addEventListener('click',event=>{
       state.wishlist=had?state.wishlist.filter(x=>x!==id):[id,...state.wishlist];
       save();renderKeepingScroll();
       if (sheet.open) b.outerHTML=heart(id);
-      if (!had&&!priceFor(id)) fetchPrice(id).then(()=>{save();renderKeepingScroll();}).catch(()=>{});
+      if (!had&&!state.prices[id]?.checked&&!seedPrices[id]&&!byID.get(id)?.snapshot) fetchPrice(id).then(()=>{save();renderKeepingScroll();}).catch(()=>{});
       if (!sheet.open) notify(had?'Removed from wishlist':'Added to wishlist');
       break;
     }

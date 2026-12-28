@@ -500,6 +500,15 @@ input::placeholder{color:#939fb9}
 .variant-price{width:100%;justify-content:flex-start;text-align:left;min-height:31px;color:var(--muted);font-size:14px;line-height:1.25;overflow-wrap:anywhere;letter-spacing:-.015em}
 .variant-price .foil{flex:none;min-width:26px;padding:4px;box-shadow:none}
 .foil sup{font-size:8px;font-weight:800}
+.special-foil{min-width:21px;font-size:10px;letter-spacing:-.03em;font-weight:900;color:#0d1426;background:#dae4fd}
+.foil-T{background:repeating-linear-gradient(0deg,#b9f6ee 0 3px,#9dcaef 3px 5px)}
+.foil-S{background:#ffd77d}
+.foil-P{background:linear-gradient(#ffaaaa 0 46%,#fff0ef 46%)}
+.foil-M{background:linear-gradient(135deg,#eab4ff,#bfafff)}
+.foil-C{background:#81dbf8}
+.finishes .special-foil{padding-inline:4px}
+.variant-price .special-foil{font-size:11px}
+.variant-row .variant-price span:last-child{min-width:0;text-wrap:pretty}
 .variant-row:not(.collected) .foil{color:var(--muted);background:#313c54}
 .variant-row.collected .variant-price{color:var(--ink)}
 .detail-body .variant-condition{display:inline-flex;align-items:center;position:relative;min-height:30px;max-width:100%;gap:3px;cursor:pointer;color:#b8c3dc;font-size:12px;font-weight:550}

@@ -216,23 +216,35 @@ globalThis.Stack = (() => {
       const title=[label(base),...extra.map(label)].join(' · ');
       let key = base;
       if (first && extra.length===1) key=v.type==='holo'?'1st-edition-holofoil':'1st-edition';
-      else if (extra.length && !(extra.length===1 && v.subtype==='unlimited')) key='print-'+v.variantId;
+      else if (extra.length && !(extra.length===1 && v.subtype==='unlimited')) key='print-'+v.variantId.slice(0,58);
       else if (v.type==='holo' && variants['unlimited-holofoil']) key='unlimited-holofoil';
       else if (v.type==='normal' && variants.unlimited) key='unlimited';
       const src=v.pricing?.tcgplayer;
       const editionKey=v.type==='holo'?'1st-edition-holofoil':'1st-edition';
-      const prices=first?src?.[editionKey]:src?.[key] || src?.[base] || (v.foil && src?.holofoil);
+      const other=!!(v.foil||v.stamp?.length||v.subtype&&v.subtype!=='unlimited'||v.size==='jumbo');
+      const listing=v.thirdParty?.tcgplayer;
+      const candidate=first?src?.[editionKey]:src?.[key]||src?.[base]||(v.foil&&src?.holofoil);
+      const product=candidate?.productId||listing;
+      // A shared listing can distinguish Holofoil from Reverse, but cannot
+      // distinguish two holos by their logo. Require a distinct quote then.
+      const ambiguous=other&&!first&&!src?.[key]&&(!product||
+        data.variants_detailed.some(t=>t!==v&&t.thirdParty?.tcgplayer===product&&
+          (t.type===v.type||candidate===src?.holofoil&&t.type==='holo'))||
+        feed?.[base]?.productId===product&&data.variants_detailed.some(t=>t!==v&&t.type===v.type&&!t.foil&&!t.stamp?.length));
+      const prices=ambiguous||other&&listing&&candidate?.productId&&candidate.productId!==listing?null:candidate;
       if (!variants[key] || variants[key].market==null && prices) {
         variants[key]=item(key.startsWith('print-') || v.subtype ? title : label(key),src,prices,v.thirdParty?.tcgplayer);
       } else if (v.subtype==='unlimited' && key===base) variants[key].title=title;
     }
     if (!Object.keys(variants).length) variants.unknown=item(label('unknown'));
-    return finishQuote(data.id,{rarity:data.rarity,variants});
+    const result=finishQuote(data.id,{rarity:data.rarity,variants});
+    return globalThis.Prints?.join(data.id,result)||result;
   }
   function preferred(q) {
     const keys=Object.keys(q?.variants||{});
-    const priority=['normal','unlimited','holofoil','unlimited-holofoil','reverse-holofoil',...keys];
-    return priority.find(k=>q?.variants[k]?.market!=null) || keys[0] || 'unknown';
+    const regular=['normal','unlimited','holofoil','unlimited-holofoil','reverse-holofoil'];
+    return regular.find(k=>q?.variants?.[k]?.market!=null) || regular.find(k=>keys.includes(k)) ||
+      keys.find(k=>q.variants[k].market!=null) || keys[0] || 'unknown';
   }
   const conditions=['Near mint','Lightly played','Moderately played','Heavily played','Damaged'];
   const keyOf = e => [e.id,e.variant,e.condition].join(':');

@@ -26,6 +26,8 @@ globalThis.Binder=(()=>{
     return /normal|unlimited|1st.edition/i.test(value)?1:0;
   }
   function options(id){
+    const detailed=globalThis.Prints?.options(id);
+    if(detailed)return Prints.join(id).variants;
     const mask=slots.get(id)||0,items={};
     keys.forEach((key,i)=>{if(mask&(1<<i))items[key]={title:names[i]};});
     return items;
@@ -34,7 +36,7 @@ globalThis.Binder=(()=>{
   // previously saved variant editable even when a quote disappears.
   function variants(id,q,existing=[]){
     if(Stack.holoOnly(id))return Stack.finishQuote(id,q).variants;
-    const items=options(id),quoted=q?.variants||{};
+    const items=options(id),quoted=globalThis.Prints?.join(id,q)?.variants||q?.variants||{};
     if(quoted.unlimited&&!quoted.normal)delete items.normal;
     if(quoted['unlimited-holofoil']&&!quoted.holofoil)delete items.holofoil;
     for(const [key,v] of Object.entries(quoted))if(key!=='unknown')items[key]=v;
@@ -46,6 +48,17 @@ globalThis.Binder=(()=>{
   // Older snapshots can hold several finish labels for the same physical print.
   // Merge copies only within a condition. Scanned rows keep their individual IDs.
   function normalizeFinishes(value,draft){
+    let changed=false;
+    if(globalThis.Prints){
+      for(const id of Object.keys(value.prices||{}))if(Prints.options(id))value.prices[id]=Prints.join(id,value.prices[id]);
+      for(const e of [...value.entries,...(draft?.items||[])]){
+        const entry=Prints.options(e.id)?.[Prints.alias(e.variant)];
+        if(entry&&entry.title!==e.title){
+          e.title=entry.title;
+          if(draft?.items?.includes(e))changed=true;
+        }
+      }
+    }
     const grouped=new Map();
     const fixed={variant:'holofoil',title:Stack.label('holofoil')};
     value.entries=value.entries.filter(row=>{
@@ -60,7 +73,6 @@ globalThis.Binder=(()=>{
     for(const id of Object.keys(value.prices||{})){
       if(Stack.holoOnly(id))value.prices[id]=Stack.finishQuote(id,value.prices[id]);
     }
-    let changed=false;
     for(const item of draft?.items||[]){
       if(Stack.holoOnly(item.id)&&(item.variant!==fixed.variant||item.title!==fixed.title)){
         Object.assign(item,fixed,{finishSource:'catalog'});
@@ -92,6 +104,32 @@ globalThis.Binder=(()=>{
     return result;
   }
   function progress(set,entries){
+    if(globalThis.Prints){
+      const held=new Map();
+      for(const e of entries){
+        if(!e.qty)continue;
+        if(!held.has(e.id))held.set(e.id,new Set());
+        held.get(e.id).add(Prints.slot(e.id,e.variant));
+      }
+      let cards=0,done=0,total=0;
+      for(const c of set.cards){
+        const mine=held.get(c.id);
+        if(mine)cards++;
+        // Standalone calendar promos can have a product number but no
+        // finish data. Count that one known product without guessing a foil.
+        if(c.seasonal?.finish==='unknown'){
+          total++;
+          if(mine)done++;
+          continue;
+        }
+        const available=Prints.options(c.id)||options(c.id);
+        for(const key of Object.keys(available)){
+          total++;
+          if(mine?.has(key))done++;
+        }
+      }
+      return {cards,totalCards:set.cards.length,done,total};
+    }
     const have=new Map();
     for(const e of entries)if(e.qty>0)have.set(e.id,(have.get(e.id)||0)|kind(e));
     let cards=0,done=0,total=0;
@@ -109,7 +147,9 @@ globalThis.Binder=(()=>{
     for(const e of entries)if(e.qty!==0)unique.set(e.variant,e);
     return [...unique.values()].sort((a,b)=>kind(a)-kind(b)).map(e=>{
       const index=[1,2,4].indexOf(kind(e)),letter=letters[index]||'?';
-      const title=String(e.title||names[index]||'Variant pending').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
+      const code=globalThis.Prints?.badge(e);
+      const title=String(globalThis.Prints?.options(e.id)?.[Prints.alias(e.variant)]?.title||e.title||names[index]||'Variant pending').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
+      if(code)return '<span class="foil special-foil foil-'+code[0]+'" title="'+title+'" aria-label="'+title+'">'+code+'</span>';
       const edition=/1st.edition/i.test(e.variant+' '+title)?'<sup>1st</sup>':'';
       return '<span class="foil foil-'+letter+'" aria-label="'+title+'" title="'+title+'">'+letter+
         (index>0?icon('Sparkles',12):'')+edition+'</span>';
