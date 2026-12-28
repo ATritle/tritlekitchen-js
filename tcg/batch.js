@@ -137,9 +137,13 @@ globalThis.Batch=(()=>{
     item.title=pick.title;
     item.finishSource=pick.source;
   }
+  function ballSuggestion(item){
+    if(!item?.confirmed||item.variant!=='unknown'||item.finishEvidence?.pattern!=='pokeball')return;
+    return Object.values(Prints.options(item.id)||{}).find(p=>p.foil==='pokeball'&&!p.logo&&!p.jumbo&&!p.staff);
+  }
   function finishNote(item){
     if(!item.id||item.pending)return '';
-    if(item.variant==='unknown')return 'Check finish';
+    if(item.variant==='unknown')return ballSuggestion(item)?'Possible Poké Ball · Check finish':'Check finish';
     const origin=origins[item.finishSource];
     return origin?origin+' · '+item.title:'';
   }
@@ -150,7 +154,7 @@ globalThis.Batch=(()=>{
     btn.hidden=!last;
     if(last) {
       const n=waiting();
-      const finish=last.finishSource?(last.variant==='unknown'?'Check finish':last.title):'';
+      const finish=last.finishSource?(last.variant==='unknown'?finishNote(last):last.title):'';
       const info=last.id?[byID.get(last.id).name,last.confirmed?finish:'Check match'].filter(Boolean).join(' · '):'Match needed';
       btn.innerHTML=`${last.thumb?`<img src="${last.thumb}" alt="">`:icon("Layers3")}<span>${count(items.length,'scan')}<small>${n?n+' processing':esc(info)}</small></span>
       <b>Review ${icon('ChevronRight',17)}</b>`;
@@ -263,6 +267,7 @@ globalThis.Batch=(()=>{
       </button>
       <div class="batch-side"><button class="round plain" data-do="batch-remove" data-id="${key}" aria-label="Remove scan">${icon('Trash2',18)}</button>
       <b>${p?.market!=null?money(p.market*qty):item.pricing?'…':'—'}</b></div></div>
+      ${ballSuggestion(item)?`<button class="link" data-do="batch-ball" data-id="${key}">Use Poké Ball</button>`:''}
       ${c?`<div class="batch-fields">
         <select aria-label="Variant" data-field="variant">${Object.entries(variants).map(([v,o])=>`<option value="${esc(v)}" ${v===k?'selected':''}>${esc(o.title)}</option>`).join('')}</select>
         <select aria-label="Condition" data-field="condition">${conditions.map(s=>`<option ${s===condition?'selected':''}>${s}</option>`).join('')}</select>
@@ -366,16 +371,20 @@ globalThis.Batch=(()=>{
     if(items.length)notify(saved()?'Batch saved. Tap Scan to resume.':'Autosave unavailable. Review before closing.',!saved());
   }
   sheet.addEventListener('input',e=>{if(e.target.id==='batch-query') choices();});
+  function chooseFinish(item,key,title){
+    item.variant=key;
+    item.title=title;
+    item.finishSource='manual';
+    delete item.finishEvidence;
+    checkpoint();
+    update(item);
+  }
   sheet.addEventListener('change',e=>{
     const field=e.target.dataset.field;
     if(!field)return;
     const item=items.find(x=>x.key===+e.target.closest('.batch-row').dataset.key);
+    if(field==='variant')return chooseFinish(item,e.target.value,e.target.selectedOptions[0].text);
     item[field]=e.target.value;
-    if(field==='variant'){
-      item.title=e.target.selectedOptions[0].text;
-      item.finishSource='manual';
-      delete item.finishEvidence;
-    }
     checkpoint();
     update(item);
   });
@@ -391,6 +400,11 @@ globalThis.Batch=(()=>{
       case 'batch-retry':
         for(const entry of [...missingPhotos])storePhoto(entry);
         checkpoint();break;
+      case 'batch-ball':{
+        const suggestion=ballSuggestion(item);
+        if(suggestion)chooseFinish(item,suggestion.key,suggestion.title);
+        break;
+      }
       case 'batch-finish':{
         const next=items.find(i=>i.id&&i.variant==='unknown'&&i.finishSource!=='manual');
         const field=next&&sheet.querySelector('#scan-'+next.key+' [data-field=variant]');

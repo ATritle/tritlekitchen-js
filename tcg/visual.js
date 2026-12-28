@@ -91,6 +91,22 @@ globalThis.Visual=(()=>{
   }
   function hits(rows,image){
     const alternate=rows?.[0]?.glare;
+    const full=rows?.[0]?.fullArt||alternate;
+    if(full&&image?.tight&&image.width){
+      const card=cards[full.i];
+      if(/ ex$/i.test(card.name)){
+        // Test a disjoint region below the illustration. Require a strong
+        // margin over the entire catalog and agreement with the layout.
+        const frame=sample(image),ref=reference(card.id);
+        const body=columnContrast(frame,ref,180,40);
+        const art=alternate?columnContrast(frame,ref):full.score;
+        if((art>=.86&&body>=.72)||(art>=.71&&body>=.61&&
+            globalThis.Stamps?.corroborates(image,card.id))){
+          const first={card,score:art,combined:art,glareVerified:true};
+          return [first,...rows.filter(r=>r.i!==full.i).map(r=>({...r,card:cards[r.i]}))];
+        }
+      }
+    }
     if(alternate&&image?.panel&&image.width){
       const card=cards[alternate.i];
       const code=CardFinish.readCode(image,card.set.id,true);
@@ -127,7 +143,7 @@ globalThis.Visual=(()=>{
   }
   function rank(image,wide){
     const {target,personal}=queryData(image,wide);
-    return HolderLearning.combine(vectors?hits(rankFeatures(target,target.stripe&&!personal),image):[],personal);
+    return HolderLearning.combine(vectors?hits(rankFeatures(target,target.stripe&&!personal,image.tight&&!personal),image):[],personal);
   }
   // A sleeve edge or internal frame can win the border search. Try a small
   // set of plausible crops before invoking OCR on a low-confidence capture.
@@ -156,16 +172,17 @@ globalThis.Visual=(()=>{
     return CardMatcher.certain(rows,globalThis.CardModel);
   }
   // The holder can cast a vertical shadow or a stripe of glare. Compare
-  // changes down each column of the 10 x 6 illustration, removing the
-  // average cast independently per channel. Ignore the metallic text area.
-  function columnContrast(a,b){
+  // changes down each column of the RGB illustration or the separate
+  // grayscale text layout, removing the average cast per channel.
+  function columnContrast(a,b,start=0,span=60){
     if(!a||!b)return 0;
     let dot=0,aa=0,bb=0;
-    for(let ch=0;ch<180;ch+=60)for(let i=ch;i<ch+10;i++){
+    const end=start+span*(start===0?3:1);
+    for(let ch=start;ch<end;ch+=span)for(let i=ch;i<ch+10;i++){
       let x=0,y=0;
-      for(let k=i;k<i+60;k+=10){x+=a[k];y+=b[k];}
-      for(let k=i;k<i+60;k+=10){
-        const u=a[k]-x/6,v=b[k]-y/6;
+      for(let k=i;k<i+span;k+=10){x+=a[k];y+=b[k];}
+      for(let k=i;k<i+span;k+=10){
+        const u=a[k]-x/(span/10),v=b[k]-y/(span/10);
         dot+=u*v;aa+=u*u;bb+=v*v;
       }
     }
@@ -207,7 +224,7 @@ globalThis.Visual=(()=>{
     warm().then(()=>{
       if(!vectors||closed||typeof Worker==='undefined')return;
       try{
-      worker=new Worker('matcher.js?v=gallery2');
+      worker=new Worker('matcher.js?v=ex1');
         worker.onmessage=e=>finish(e.data);
         worker.onerror=e=>{e.preventDefault();dispose();};
         worker.postMessage({vectors,params:globalThis.CardModel});
@@ -219,13 +236,13 @@ globalThis.Visual=(()=>{
         const data=queryData(image,wide);
         const {target}=data;
         personal=data.personal;
-        const stripe=!!target.stripe&&!personal;
-        if(!worker)return Promise.resolve(HolderLearning.combine(hits(rankFeatures(target,stripe),image),personal));
+        const stripe=!!target.stripe&&!personal,holder=!!image.tight&&!personal;
+        if(!worker)return Promise.resolve(HolderLearning.combine(hits(rankFeatures(target,stripe,holder),image),personal));
         source=image;
         return new Promise(resolve=>{
           pending=resolve;
           timeout=setTimeout(dispose,1200);
-          try{worker.postMessage({target,stripe},[target.buffer]);}
+          try{worker.postMessage({target,stripe,holder},[target.buffer]);}
           catch{dispose();}
         });
       },

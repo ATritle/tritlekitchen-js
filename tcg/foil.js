@@ -224,6 +224,65 @@ globalThis.CardFinish=(()=>{
     last.at=at;
     return last.hits>=2;
   }
+  // The reverse box also appears on other treatments. Check for the
+  // repeating pattern in the attack panel, allowing sideways registration
+  // shifts, dark reflections and alternating large and small balls.
+  function ballPattern(image){
+    const c=document.createElement('canvas'),w=c.width=200,h=c.height=125;
+    const ctx=c.getContext('2d',{willReadFrequently:true});
+    ctx.drawImage(image,0,-126,w,280);
+    const data=ctx.getImageData(0,0,w,h).data;
+    c.width=c.height=0;
+    const luma=new Float32Array(w*h),detail=new Float32Array(w*h);
+    for(let i=0;i<luma.length;i++)luma[i]=(data[4*i]+data[4*i+1]*2+data[4*i+2])/4;
+    // Suppress broad shadows and clip strong edges from text and borders.
+    for(let i=4*w+4;i<luma.length-4*w-4;i++){
+      const v=luma[i]-(luma[i-4]+luma[i+4]+luma[i-w*4]+luma[i+w*4])*.25;
+      detail[i]=Math.max(-20,Math.min(20,v));
+    }
+    const scoreAt=r=>{
+      // Match the center button, bars, solid upper dome and lower rim.
+      const ink=(x,y)=>{
+        const d=Math.sqrt(x*x+y*y);
+        if(d>r*1.04)return 0;
+        return +(d<r*.33&&d>=r*.20||d>r*.5&&Math.abs(y)<r*.06||
+          d>=r*.44&&d<=r*.54||d>=r*.49&&y<=-r*.175||d>=r*.96&&y>=r*.18);
+      };
+      const offsets=[],weights=[];
+      let energy=0;
+      const step=r>12?2:1,extent=Math.ceil(r);
+      for(let y=-extent;y<=extent;y+=step)for(let x=-extent;x<=extent;x+=step){
+        const weight=ink(x,y)-(ink(x-4,y)+ink(x+4,y)+ink(x,y-4)+ink(x,y+4))*.25;
+        if(!weight)continue;
+        offsets.push(y*w+x);weights.push(weight);energy+=weight*weight;
+      }
+      return i=>{
+        let dot=0,norm=0;
+        for(let k=0;k<offsets.length;k++){
+          const a=detail[i+offsets[k]];
+          dot+=a*weights[k];norm+=a*a;
+        }
+        return norm>offsets.length*2?dot/Math.sqrt(norm*energy):0;
+      };
+    };
+    // Require one large motif and two adjacent smaller ones on the
+    // same grid. A single round Energy icon or foil spot is insufficient.
+    const large=scoreAt(16.7),small=scoreAt(10);
+    for(let y=21;y<h-21;y++)for(let x=25;x<w-25;x++){
+      const center=large(y*w+x);
+      if(Math.abs(center)<.37)continue;
+      let matches=0;
+      for(const [dx,dy] of [[-40,0],[40,0],[0,-42],[0,42]]){
+        const u=x+dx,v=y+dy;
+        if(u<21||u>=w-21||v<17||v>=h-17)continue;
+        let peak=0;
+        for(let py=v-2;py<=v+2;py++)for(let px=u-2;px<=u+2;px++)
+          peak=Math.max(peak,Math.sign(center)*small(py*w+px));
+        if(peak>.39&&++matches===2)return true;
+      }
+    }
+    return false;
+  }
   function inspect(image,card,confirmed){
     if(!confirmed||!card)return null;
     const reading=(Binder.mask(card.id)&4)?readCode(image,card.set.id):null;
@@ -237,7 +296,14 @@ globalThis.CardFinish=(()=>{
     if(stamp!=null&&image.finishRecord)Object.assign(image.finishRecord,{
       stampID:card.id,stamped:stamp,stampHits:0,stampTime:performance.now()
     });
-    return stamp==null?{code,reflection}:{code,reflection,stamp};
+    const evidence=stamp==null?{code,reflection}:{code,reflection,stamp};
+    // This grid is specific to BLK/WHT. Similar reverse patterns need
+    // confirmation before assigning a catalog variant or a price.
+    if(code==='reverse'&&reflection!=='holofoil'&&stamp!==true&&
+        ['sv10.5b','sv10.5w'].includes(card.set.id)&&
+        Object.values(globalThis.Prints?.options(card.id)||{}).some(p=>p.foil==='pokeball')&&
+        ballPattern(image))evidence.pattern='pokeball';
+    return evidence;
   }
-  return {toggle,get enabled(){return enabled;},sample,compare,Trail,readCode,decide,inspect,opposite};
+  return {toggle,get enabled(){return enabled;},sample,compare,Trail,readCode,ballPattern,decide,inspect,opposite};
 })();

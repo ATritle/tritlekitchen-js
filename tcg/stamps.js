@@ -1,5 +1,5 @@
 'use strict';
-// Compare the lower-right illustration with this printing's own reference.
+// Compare the logo corner of the illustration with this printing's own reference.
 // Scores are normalized for exposure and tolerate a small change of alignment.
 globalThis.Stamps=(()=>{
   const cache=new Map();
@@ -42,7 +42,8 @@ globalThis.Stamps=(()=>{
     canvas.width=32;canvas.height=26;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
     ctx.imageSmoothingQuality='high';
-    ctx.drawImage(image,-47,-31,80,112);
+    const left=globalThis.StampLeft?.has(id);
+    ctx.drawImage(image,left?1:-47,-31,80,112);
     const pixels=ctx.getImageData(0,0,32,26).data;
     canvas.width=canvas.height=0;
     const p=new Float32Array(32*26);
@@ -57,7 +58,25 @@ globalThis.Stamps=(()=>{
       if(p[i]>242)white++;
     }
     const raw=compare(plain,p),logo=compare(printed,p);
-    return {raw,logo,edges,peaks,white};
+    return {raw,logo,edges,peaks,white,pixels:p};
+  }
+  // A foil stripe may run directly through the logo. Subtract each
+  // column's mean from the logo and the print immediately above it.
+  function contrast(p,w){
+    const out=new Float32Array(p.length);
+    for(let x=0;x<w;x++){
+      let sum=0;
+      for(let i=x;i<p.length;i+=w)sum+=p[i];
+      const mean=sum*w/p.length;
+      for(let i=x;i<p.length;i+=w)out[i]=p[i]-mean;
+    }
+    return out;
+  }
+  function corroborates(image,id){
+    const m=measure(image,id);
+    if(!m?.raw||!m.logo||m.white>45)return false;
+    const best=m.raw.best>m.logo.best?m.raw:m.logo;
+    return best.best>.7&&best.above>.55&&Math.abs(m.raw.best-m.logo.best)>.2;
   }
   function detect(image,id){
     const sample=measure(image,id);
@@ -74,6 +93,12 @@ globalThis.Stamps=(()=>{
       return true;
     const threshold=logo&&raw?.above>.55 ? .46 : .58;
     if(raw&&raw.best>threshold&&raw.best-(logo?.best||0)>.15)return false;
+    if(raw&&logo&&globalThis.StampLeft?.has(id)){
+      const p=contrast(sample.pixels,32);
+      const a=compare(contrast(patch(id),28),p),b=compare(contrast(patch(id+'+'),28),p);
+      const best=a.best>b.best?a:b;
+      if(best.best>.59&&best.above>.43&&Math.abs(a.best-b.best)>.2)return best===b;
+    }
     // When the listing has no separate stamped picture, require localized
     // new lettering with a strong match immediately above it. Reflections
     // across the whole image or a wrong crop must not count as a stamp.
@@ -88,5 +113,5 @@ globalThis.Stamps=(()=>{
     last.stampTime=now;
     return last.stampHits>=2;
   }
-  return {choices,measure,detect,changed};
+  return {choices,measure,detect,changed,corroborates};
 })();

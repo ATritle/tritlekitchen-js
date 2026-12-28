@@ -87,6 +87,20 @@ globalThis.Scanner = (() => {
     // speculative frames. A slow worker skips frames instead of queuing them.
     function metrics(){return HolderFrames.measure(pixelsForFrame,Framing.W,Framing.H);}
     let pixelsForFrame;
+    // A moving reflection can change coarse appearance enough to look like
+    // a swap. An emptied tray or two confident opposite finish readings
+    // have already released tracker.previous and permit a new copy.
+    function samePrinting(image,card){
+      const last=active.finishRecord;
+      if(!active.batch||!tracker.previous||!last?.stampID||last.stampID!==card?.id||
+         !active.current?.sample||Stamps.detect(image,card.id)!==last.stamped)return false;
+      const side=last.set&&CardFinish.readCode(image,last.set)?.side;
+      if(side&&side!==last.side)return false;
+      tracker.captured(active.current);
+      recent.reset();drop.reset();foil.reset();
+      status('swap');
+      return true;
+    }
     function matchLive(at){
       const hold=tracker.hold,anchor=hold.first,frames=hold.frames;
       if(!anchor||!matcher.available)return;
@@ -128,6 +142,10 @@ globalThis.Scanner = (() => {
         if(!stable&&!arriving)return;
         const best=recent.take(frame,id,null,true);
         const selected=best?.frame||frame;
+        if(samePrinting(selected,(best?.hits||hits)[0].card)){
+          selected.width=selected.height=0;
+          return;
+        }
         // A drop can span two stability anchors. Never reuse pixels from
         // an earlier hold, even for the same print.
         if(recent.best?.frame===selected)recent.best=null;
@@ -163,6 +181,7 @@ globalThis.Scanner = (() => {
         if(!valid()||!match.matches.length)return;
         const bounded=active.mode!=='holder'||active.current?.box?.tracked;
         if(!match.learned&&!match.printed&&!match.clear&&!(bounded&&(match.checked||match.plausible||match.energy)))return;
+        if(match.checked&&samePrinting(frame,match.matches[0]))return;
         verified.set(frame,match);
         status('swap');
         onCapture(commit(frame));

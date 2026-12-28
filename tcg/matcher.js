@@ -15,10 +15,10 @@ globalThis.CardMatcher=(()=>{
     // a card that it drops out of the usual shortlist. Subtract each
     // column's mean and compare the unobscured eight columns across the
     // catalog. Cache one inverse length per reference, not another index.
-    let norms;
-    function centered(data,start,out){
+    const lengths=new Map();
+    function centered(data,start,out,skip){
       let ss=0;
-      for(let ch=start;ch<start+180;ch+=60)for(let i=ch+2;i<ch+10;i++){
+      for(let ch=start;ch<start+180;ch+=60)for(let i=ch+skip;i<ch+10;i++){
         let mean=0;
         for(let j=i;j<i+60;j+=10)mean+=data[j]/6;
         for(let j=i;j<i+60;j+=10){
@@ -29,12 +29,14 @@ globalThis.CardMatcher=(()=>{
       }
       return ss>1e-8?1/Math.sqrt(ss):0;
     }
-    function glareCandidate(target){
-      const q=new Float32Array(180),scale=centered(target,0,q);
+    function glareCandidate(target,skip=2){
+      const q=new Float32Array(180),scale=centered(target,0,q,skip);
       if(!scale)return null;
+      let norms=lengths.get(skip);
       if(!norms){
         norms=new Float32Array(vectors.length/width);
-        for(let i=0;i<norms.length;i++)norms[i]=centered(vectors,i*width);
+        for(let i=0;i<norms.length;i++)norms[i]=centered(vectors,i*width,null,skip);
+        lengths.set(skip,norms);
       }
       let winner,first=0,second=0;
       for(let i=0,k=0;i<norms.length;i++,k+=width){
@@ -46,7 +48,8 @@ globalThis.CardMatcher=(()=>{
         if(score>first){second=first;first=score;winner=i;}
         else if(score>second)second=score;
       }
-      return first>=.87&&first-second>=.14?{i:winner,score:first}:null;
+      const minimum=skip ? .87 : .71;
+      return first>=minimum&&first-second>=.14?{i:winner,score:first}:null;
     }
     function embedding(x,start){
       const out=new Float32Array(params.width);
@@ -69,7 +72,7 @@ globalThis.CardMatcher=(()=>{
       memo.set(i,value);
       return value;
     }
-    function rank(target,stripe=false){
+    function rank(target,stripe=false,holder=false){
       const top=[];
       for(let i=0,k=0;k<vectors.length;i++,k+=width){
         let score=0;
@@ -99,8 +102,14 @@ globalThis.CardMatcher=(()=>{
           if(overlap>=.90)top[0].similarPrint=true;
         }
       }
-      if(stripe&&top.length&&top[0].combined<.62&&!certain(top,params))
-        top[0].glare=glareCandidate(target);
+      if(top.length&&!certain(top,params)){
+        if(stripe&&top[0].combined<.62)top[0].glare=glareCandidate(target);
+        // Full-bleed cards have no illustration panel. Check all columns
+        // for a reflection before OCR, only for uncertain holder frames.
+        // This is a candidate, never a confirmation by itself.
+        if(holder&&!top[0].glare&&(!top[0].similarPrint||top[0].combined<.57))
+          top[0].fullArt=glareCandidate(target,0);
+      }
       // Retain the true runner-up for the ambiguity check even on weak frames.
       return top.slice(0,10);
     }
@@ -129,6 +138,6 @@ if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
   let rank;
   self.onmessage=({data})=>{
     if(data.vectors)rank=CardMatcher.create(data.vectors,data.params);
-    else self.postMessage(rank(data.target,data.stripe));
+    else self.postMessage(rank(data.target,data.stripe,data.holder));
   };
 }
