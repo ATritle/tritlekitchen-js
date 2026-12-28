@@ -21,6 +21,7 @@ globalThis.Visual=(()=>{
   async function unpack(){
     const source=globalThis.artIndex;
     if(!source?.length)throw Error('Artwork index unavailable');
+    source.push(...(globalThis.PrintDetails?.extra||[]));
     const data=new Float32Array(source.length*size);
     for(let i=0;i<source.length;i++){
       const [id,encoded]=source[i],card=Stack.byID.get(id);
@@ -42,11 +43,13 @@ globalThis.Visual=(()=>{
     HolderLearning.fit();
   }
   function warm(){
-    return loading??=new Promise((resolve,reject)=>{
+    const load=src=>new Promise((resolve,reject)=>{
       const script=document.createElement('script');
-      script.src='art-index.js?v=gallery2';script.async=true;
+      script.src=src;script.async=true;
       script.onload=resolve;script.onerror=reject;document.head.append(script);
-    }).then(unpack).catch(()=>{loading=null;});
+    });
+    return loading??=Promise.all([load('art-index.js?v=gallery2'),load('print-index.js?v=audit1')])
+      .then(unpack).catch(()=>{loading=null;});
   }
   function reference(id){
     const i=covered.get(id);
@@ -90,6 +93,17 @@ globalThis.Visual=(()=>{
     return a;
   }
   function hits(rows,image){
+    const band=rows?.[0]?.band;
+    if(band&&image?.tight&&image.width){
+      const card=cards[band.i],candidate=rows.find(r=>r.i===band.i);
+      // Require support from the layout or the original match. A row
+      // comparison alone cannot distinguish printings with identical art.
+      if(!Energy.type(card)&&!globalThis.PrintDetails?.peers[card.id]&&
+          (candidate===rows[0]||band.score>.90&&columnContrast(sample(image),reference(card.id),180,40)>.48)){
+        const first={card,score:band.score,combined:band.score,glareVerified:true};
+        return [first,...rows.filter(r=>r.i!==band.i).map(r=>({...r,card:cards[r.i]}))];
+      }
+    }
     const alternate=rows?.[0]?.glare;
     const full=rows?.[0]?.fullArt||alternate;
     if(full&&image?.tight&&image.width){
@@ -119,6 +133,22 @@ globalThis.Visual=(()=>{
     if(!rows?.length||(rows[0].score<.48&&!(rows[0].combined>.58)))return [];
     const ranked=rows.map(row=>({...row,card:cards[row.i]}));
     const [best,next]=ranked;
+    // With glare and no panel, a common Trainer layout can overwhelm the
+    // artwork. Require agreement inside the rows of the illustration.
+    if(image?.tight&&!image.panel&&best.combined<.79&&next&&best.combined-next.combined<.18&&
+        CardMatcher.certain(ranked,globalThis.CardModel)&&!band){
+      const frame=sample(image),ref=reference(best.card.id);
+      let dot=0,aa=0,bb=0;
+      for(let i=0;i<180;i+=10){
+        let x=0,y=0;
+        for(let j=i;j<i+10;j++){x+=frame[j]/10;y+=ref[j]/10;}
+        for(let j=i;j<i+10;j++){
+          const a=frame[j]-x,b=ref[j]-y;
+          dot+=a*b;aa+=a*a;bb+=b*b;
+        }
+      }
+      if(dot<.58*Math.sqrt(aa*bb))best.conflict=true;
+    }
     if(image?.tight&&image.panel&&next&&best.card.key===next.card.key&&
        best.combined-next.combined<.04&&next.combined>=.76&&next.score>=.7&&
        best.combined-(ranked[2]?.combined||0)>.08&&numbers.has(best.card.id)&&numbers.has(next.card.id)){
@@ -131,6 +161,8 @@ globalThis.Visual=(()=>{
       // confirmation by the set box alone.
       return ranked;
     }
+    globalThis.PrintMatch?.resolve(image,ranked);
+    if(ranked[0].detailVerified||ranked[0].checkStamp)return ranked;
     // Reused illustrations can be too close for visual confirmation. Check
     // the printed set box on the same frame, only for strong cross-set ties.
     if(image?.width&&next&&best.card.key===next.card.key&&CardMatcher.needsPrint(ranked)&&
@@ -179,7 +211,7 @@ globalThis.Visual=(()=>{
   function certain(rows){
     if(rows[0]?.learned)return true;
     if(rows[0]?.extraCrop&&rows[0].combined<.78)return false;
-    if(rows[0]?.conflict)return false;
+    if(rows[0]?.conflict||rows[0]?.checkStamp)return false;
     if(rows[0]?.glareVerified||rows[0]?.printVerified)return true;
     return CardMatcher.certain(rows,globalThis.CardModel);
   }
@@ -284,7 +316,7 @@ globalThis.Visual=(()=>{
   // Require the same winner under both comparisons and a distinct set code.
   function panelMatch(image,rows){
     const best=rows[0];
-    if(!image.panel||!best||best.conflict||best.personal||best.extraCrop||
+    if(!image.panel||!best||best.conflict||best.checkStamp||best.personal||best.extraCrop||
        (CardMatcher.needsPrint(rows)&&best.card.set.id===rows[1]?.card.set.id)||
        !rows[1]||!['sv','me'].includes(best.card.set.series)||Energy.type(best.card))return false;
     const gap=best.combined-rows[1].combined;
@@ -326,7 +358,7 @@ globalThis.Visual=(()=>{
     warm().then(()=>{
       if(!vectors||closed||typeof Worker==='undefined')return;
       try{
-      worker=new Worker('matcher.js?v=ex1');
+      worker=new Worker('matcher.js?v=audit1');
         worker.onmessage=e=>finish(e.data);
         worker.onerror=e=>{e.preventDefault();dispose();};
         worker.postMessage({vectors,params:globalThis.CardModel});
@@ -355,7 +387,7 @@ globalThis.Visual=(()=>{
   // A strong title plus a distinctive illustration can resolve reflections
   // without reading tiny numbers. A near-tied reprint still needs its number.
   function titleMatch(hits,text,image){
-    if(!hits.length||!text||hits[0]?.conflict)return null;
+    if(!hits.length||!text||hits[0]?.conflict||hits[0]?.checkStamp)return null;
     const names=[];
     for(const line of text.split(/\r?\n/)){
       const words=Stack.clean(line).split(' '),last=words.at(-1);

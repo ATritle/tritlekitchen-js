@@ -7,8 +7,8 @@ globalThis.Stack = (() => {
   const compact = s => clean(s).replaceAll(' ', '');
   const numberKey = s => compact(s).replace(/^([a-z]*)0+(?=\d)/, '$1');
   const byID = new Map(), bySet = new Map(), numbers = new Map();
-  const series = {...catalog.series,seasonal:'Seasonal'};
-  const sets = Object.entries({...globalThis.Seasonal,...catalog.sets}).map(([id, set],order) => {
+  const series = {...catalog.series,seasonal:'Seasonal',energy:'Basic Energies'};
+  const sets = Object.entries({...globalThis.Seasonal,...globalThis.ClassicEnergy,...catalog.sets}).map(([id, set],order) => {
     const group = { ...set, ...globalThis.setInfo?.[id], id, order, seriesName: series[set.series] };
     const path = 'https://assets.tcgdex.net/en/' + set.series + '/' + id + '/';
     group.logo = catalog.localLogos.includes(id) ? 'art/' + id + '.webp' : set.logo ? path + 'logo.webp' : '';
@@ -17,7 +17,12 @@ globalThis.Stack = (() => {
       const cid = id + '-' + (product||num);
       const image = product?'https://tcgplayer-cdn.tcgplayer.com/product/'+product+'_200w.jpg':catalog.spotlight[cid] ? 'art/' + cid + '.webp' : art === 0 ? '' : path + num;
       const card = {id:cid, name, num, set:group, image, key:compact(name), digits:numberKey(num.split('/')[0])};
-      const energyProduct=globalThis.EnergyProducts?.[cid];
+      const classic=set.listings?.[num];
+      if(classic){
+        card.unnumbered=true;
+        card.snapshot={variants:classic.variants};
+      }
+      const energyProduct=classic?.product||globalThis.EnergyProducts?.[cid];
       if(energyProduct){
         card.energyProduct=energyProduct;
         card.image='https://tcgplayer-cdn.tcgplayer.com/product/'+energyProduct+'_400w.jpg';
@@ -37,6 +42,21 @@ globalThis.Stack = (() => {
     return group;
   }).reverse();
   const all = sets.flatMap(s=>s.cards);
+  const artistKey=s=>s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]/gu,'');
+  const illustrators=[];
+  for(const [name,ids] of globalThis.CardIllustrators||[]){
+    const cards=ids.map(id=>byID.get(id)).filter(Boolean);
+    if(!cards.length)continue;
+    for(const card of cards)card.illustrator=name;
+    illustrators.push({name,key:artistKey(name),cards});
+  }
+  illustrators.sort((a,b)=>a.key.localeCompare(b.key,'en'));
+  function artistSearch(input,pool=all,exact=false){
+    const parts=input.trim().split(/\s+/).map(artistKey).filter(Boolean);
+    if(!parts.length&&!exact)return [];
+    const names=new Set(illustrators.filter(a=>exact?a.name===input:parts.every(p=>a.key.includes(p))).map(a=>a.name));
+    return pool.filter(c=>names.has(c.illustrator));
+  }
   // Display sources only. A listing photo must never change the card being
   // priced, counted or matched by the scanner. Try the smaller file on error.
   function displayImages(c,large=false){
@@ -84,19 +104,22 @@ globalThis.Stack = (() => {
     return key.length>=3 && titles.has(key);
   });
   function search(input, cards=all) {
+    const artist=/^(?:artist|illustrator)\s*:\s*(.*)$/i.exec(input.trim());
+    if(artist)return artistSearch(artist[1],cards);
     const q = clean(input);
-    if (!q) return cards;
+    if (!q) return artistKey(input)?artistSearch(input,cards):cards;
     if (byID.has(input.trim()) && cards.includes(byID.get(input.trim()))) return [byID.get(input.trim())];
     const parts = q.split(' ').map(p=>({p,num:/^\d+$/.test(p),key:numberKey(p)}));
     const query = compact(q);
     const exactCode=parts.length>1&&knownCodes.has(parts[0].p.toUpperCase())&&parts[1].num;
-    return cards.filter(c => parts.every(({p,num,key}) => {
+    const results=cards.filter(c => parts.every(({p,num,key}) => {
       if (num) return c.digits === key || String(c.set.official) === String(+p) ||
         c.set.key.split(' ').includes(p) || c.key.includes(p);
       return c.key.includes(p) || c.set.key.includes(p) || c.digits === key;
     })).sort((a,b) => (exactCode?Number(b.set.code===parts[0].p.toUpperCase())-Number(a.set.code===parts[0].p.toUpperCase()):0) ||
       Number(b.key === query)-Number(a.key === query) ||
       Number(b.key.startsWith(parts[0].p))-Number(a.key.startsWith(parts[0].p)) || Number(!!b.image)-Number(!!a.image));
+    return results.length||query.length<3?results:artistSearch(input,cards);
   }
 
   // Allow one OCR substitution/insertion/deletion in a reasonably long name.
@@ -149,7 +172,7 @@ globalThis.Stack = (() => {
     const ranked = [];
     const nameScores = new Map();
     for (const c of all) {
-      if(c.seasonal)continue; // The tiny seasonal stamp must be selected explicitly.
+      if(c.seasonal||c.unnumbered)continue; // Text cannot establish the stamp or unnumbered design.
       let score = nameScores.get(c.key);
       if (score===undefined) {
         const stem=c.key.replace(/(?:ex|gx|vmax|vstar|v)$/, '');
@@ -285,6 +308,6 @@ globalThis.Stack = (() => {
       }
     });
   }
-  return {all,sets,series,byID,bySet,search,hasTitle,recognize,exactPrint,prioritizeSet,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted,holoOnly,finishQuote,displayImages};
+  return {all,sets,series,byID,bySet,search,illustrators,artistSearch,hasTitle,recognize,exactPrint,prioritizeSet,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted,holoOnly,finishQuote,displayImages};
 })();
 

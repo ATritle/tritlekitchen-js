@@ -199,6 +199,7 @@ globalThis.Framing=(()=>{
     // the line profiles, so a deep stack costs the same as a single card.
     const offsets=new Int32Array(36),length=2*h+1;
     const energy=new Float32Array(length),sides=new Float32Array(4*length);
+    const silhouette=new Float32Array(4*length);
     const expected=previousWidth?clamp(previousWidth/holder.width,1,1.24):0;
     const minScale=.993,maxScale=1.24;
     // Horizontal edge strength at each row relative to the holder center.
@@ -233,6 +234,10 @@ globalThis.Framing=(()=>{
         // frame can be much clearer than the outer silhouette. Expect a
         // quiet band between them, roughly 3.7% of the card width.
         const outside=energy[k],rim=(energy[k-2]+energy[k-3]+energy[k-4])/3;
+        if(expected){
+          const quiet=Math.max(0,outside-.6*(energy[k+3]+energy[k+6]+energy[k+9]));
+          silhouette[base+k]=outside-.36*rim-.075*(energy[k+4]+energy[k+8])+quiet*.42;
+        }
         const inside=Math.max(energy[k-5]*.84,energy[k-6],energy[k-7],energy[k-8]*.86);
         sides[base+k]=outside*.98+inside*.86-rim*1.13+Math.max(0, outside-55)*.55;
         // The sidewalls outside the bottom edge are quieter than printing
@@ -241,14 +246,14 @@ globalThis.Framing=(()=>{
       }
     }
     const fitX={},fitY={};
-    function pair(out,horizontal,size,center,radius){
+    function pair(out,horizontal,size,center,radius,profile=sides){
       const offset=(horizontal?2:0)*length;
       const half=size*.5;
       let best=-Infinity;
       const start=Math.round(half+center-radius),end=Math.round(half+center+radius);
       for(let r=start;r<=end;r++){
         const l=size-r;
-        const a=sides[offset+l],b=sides[offset+length+r];
+        const a=profile[offset+l],b=profile[offset+length+r];
         const weak=Math.min(a,b);
         const score=(horizontal?.73*a+1.27*b:a+b)+weak*.46-Math.abs(r-half)*.21;
         if(score>best){best=score;out.pos=r-half;out.weak=weak;}
@@ -302,11 +307,30 @@ globalThis.Framing=(()=>{
         if(!panel||score>panel.score)panel={score,scale,u:fitX.pos,v,angle,c,s,deg};
       }
     }
-    let best;
+    let best,stack;
+    const angles=[];
+    // When the last card's size is known, look for all four edges of the
+    // next card at a common angle. A second card showing through at the top
+    // or side should not pull the new card back to its own rotation.
+    function fitStack(deg,seed){
+      const angle=deg*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+      if(seed)for(let side=0;side<4;side++)profile(side,c,s,side>=2?seed.u:seed.v,seed);
+      let local;
+      for(let t=Math.max(minScale,expected-.019);t<Math.min(maxScale,expected+.032);t+=seed?.003:.006){
+        pair(fitX,false,Math.round(cw*t),seed?.u||0,seed?6:cw*.225,silhouette);
+        pair(fitY,true,Math.round(ch*t),seed?.v||0,seed?6:ch*.25,silhouette);
+        const weak=Math.min(fitX.weak,fitY.weak);
+        const score=fitX.score+fitY.score+weak-Math.abs(t-expected)*490;
+        if(!local||score>local.score)local={score,weak,deg,c,s,angle,u:fitX.pos,v:fitY.pos,scale:t};
+      }
+      if(!seed)angles.push(local);
+      else if(!stack||local.score>stack.score)stack=local;
+    }
     function fit(deg,refine){
       const angle=deg*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
       for(let side=0;side<4;side++)profile(side,c,s,refine?(side>=2?refine.u:refine.v):0,refine);
       if(!refine)fitPanel(deg);
+      if(!refine&&expected)fitStack(deg);
       const from=Math.max(minScale,refine?refine.scale-.03:minScale);
       const to=Math.min(maxScale,refine?refine.scale+.03:maxScale);
       for(let t=from;t<=to+.0001;t+=refine?.002:.007){
@@ -325,16 +349,22 @@ globalThis.Framing=(()=>{
     best=null;
     for(let i=-4;i<=4;i++)fit(coarse.deg+i*.375,coarse);
     if(best.weak<5||best.pair<55||best.score<185)return holder;
-    // A single exposed card can have a yellow frame whose inner line is
-    // stronger than its silhouette. Snap back to the calibration only when
-    // all four outer edges are strong and surrounded by a quiet margin.
-    if(best.scale<1.032){
-      const {u,v,c,s}=best;
-      for(let side=0;side<4;side++)profile(side,c,s,side>=2?u:v,true,true);
-      pair(fitX,false,Math.round(cw),u,9);
-      pair(fitY,true,Math.round(ch),v,9);
-      if(Math.min(fitX.weak,fitY.weak)>60){
-        best.u=fitX.pos;best.v=fitY.pos;best.scale=1;
+    // Trainer and Energy frames can be stronger than the actual silhouette.
+    // Recheck all four outer edges at the measured angle, including when a
+    // stack has raised the card. Require clear space beyond every edge.
+    let outer;
+    for(const d of [-.375,0,.375]){
+      const angle=best.angle+d*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+      for(let side=0;side<4;side++)profile(side,c,s,side>=2?best.u:best.v,true,true);
+      const start=Math.max(minScale,best.scale-.075),end=Math.min(maxScale,best.scale+.088);
+      for(let t=start;t<=end;t+=.003){
+        if(expected&&Math.abs(t-expected)>.045)continue;
+        pair(fitX,false,Math.round(cw*t),best.u,10);
+        pair(fitY,true,Math.round(ch*t),best.v,10);
+        const weak=Math.min(fitX.weak,fitY.weak);
+        if(weak<59)continue;
+        const score=fitX.score+fitY.score+weak-Math.abs(t-(expected||best.scale))*90;
+        if(!outer||outer.score<score)outer={score,angle,c,s,scale:t,u:fitX.pos,v:fitY.pos};
       }
     }
     if(panel){
@@ -346,6 +376,25 @@ globalThis.Framing=(()=>{
         fitPanel(deg,seed);
       }
       if(panel)best=panel;
+    }
+    // In a pile the next card can form a perfect rectangle around the
+    // top one. Keep a supported panel unless it is below the holder size.
+    const jump=expected&&!panel&&best.scale>expected+.032&&best.weak>150;
+    if(!jump&&outer&&(!panel||panel.scale<.979||outer.scale<1.10&&
+        Math.abs(outer.angle-panel.angle)<.028&&Math.abs(outer.scale-panel.scale)<.085&&
+        Math.hypot(outer.u-panel.u,outer.v-panel.v)>4))best=outer;
+    // A sudden increase in pile height can put all four outer edges
+    // beyond the narrow previous-width search. Trust an isolated, strong
+    // outline over a partial match against its inner rim in that case.
+    if(angles.length&&!jump&&(!panel||Math.abs(panel.scale-expected)>.022||panel.scale<expected-.01)){
+      angles.sort((a,b)=>b.score-a.score);
+      const first=angles[0],other=angles.find(a=>Math.abs(a.deg-first.deg)>1.5);
+      for(const seed of [first,other]){
+        if(!seed||seed.score<first.score-110)continue;
+        for(let i=-2;i<=2;i++)fitStack(seed.deg+i*.375,seed);
+      }
+      if(stack?.weak>32&&stack.score>351&&(!panel||panel.scale<expected-.01||
+          Math.abs(stack.scale-panel.scale)>.024&&stack.score>440))best=stack;
     }
     const {u,v,c,s,angle}=best;
     const dx=(u*c-v*s)/cw,dy=(u*s+v*c)/ch;

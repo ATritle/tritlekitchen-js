@@ -9,7 +9,7 @@ globalThis.Market=(()=>{
   const stamp=['','N','H','','R'];
   let observer,timer,serial=0;
   function ebay(c,title){
-    const name=c.name+' '+decodeURIComponent(c.num)+(c.set.official?'/'+c.set.official:'')+' '+c.set.name;
+    const name=c.unnumbered?c.name+' '+c.set.year+' unnumbered':c.name+' '+decodeURIComponent(c.num)+(c.set.official?'/'+c.set.official:'')+' '+c.set.name;
     const variant=title&&!/unspecified|awaiting price/i.test(title)?' '+title.replace(/holofoil/ig,'holo'):'';
     return 'https://www.ebay.com/sch/i.html?_nkw='+encodeURIComponent('Pokemon '+name+variant+' -PSA -CGC -BGS -graded')+'&LH_Sold=1&LH_Complete=1&_sop=13';
   }

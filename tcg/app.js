@@ -121,7 +121,8 @@ function cardImage(c,large=false) {
 function displayCode(s){return globalThis.SetSymbols?.[s.id]?'':s.code||'';}
 function setLabel(s){return displayCode(s)||s.name;}
 function setLogo(s){
-  const src=globalThis.SetLogos?.[s.id]||(s.logo.startsWith('art/')?s.logo:'');
+  const logoID=({sme19:'sm9',sshe20:'swsh1'})[s.id]||s.id;
+  const src=globalThis.SetLogos?.[logoID]||(s.logo.startsWith('art/')?s.logo:'');
   const fallback=s.series==='seasonal'?'’'+esc(s.releaseDate.slice(2,4)):icon('Layers3',22);
   return `<span class="logo logo-${s.series}"><b>${fallback}</b>${src?`<img loading="lazy" alt="" src="${esc(src)}">`:''}</span>`;
 }
@@ -142,6 +143,7 @@ function setMeta(s) {
   return '<span class="set-meta">'+setMark(s)+setDateLabel(s)+'</span>';
 }
 function number(c) {
+  if(c.unnumbered)return 'Unnumbered';
   const digits=['me','sv','swsh'].includes(c.set.series)&&/^\d{3}$/.test(c.num)?3:1;
   const total=String(c.set.official).padStart(digits,'0');
   return '#' + decodeURIComponent(c.num)+(c.set.official && !['sve','mee'].includes(c.set.id) && !c.set.name.includes('Promo')?'/'+total:'');
@@ -164,6 +166,7 @@ function tile(c,e,showHeart=false) {
       <span class="cardinfo"><strong>${esc(c.name)}</strong>
       ${!e&&route.page!=='set'?'<small>'+esc(c.set.name)+'</small>':''}
       <small class="print-ref">${displayCode(c.set)?esc(c.set.code)+' ':''}${esc(number(c))}</small>
+      ${route.q&&c.illustrator?'<small class="artist-credit">'+esc(c.illustrator)+'</small>':''}
       ${e?front?`<small>${count(held.length,'entry','entries')} · ${copyCount(qty)}</small>`:`<small>${esc(variant)}</small><small>${esc(e.condition)}</small>`:''}
       ${front?`<b class="unit">${held.every(v=>quoteFor(v.id,v.variant)?.market!=null)?money(totals(held,state.prices).value)+' total':'—'}</b>`:p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(selected)}">${money(p?.market)}</b>`:''}</span>
       ${e&&!front&&e.qty>1?`<span class="subtotal">${money(p?.market==null?null:p.market*e.qty)}<small>${copyCount(e.qty)}</small></span>`:''}
@@ -237,14 +240,22 @@ function render() {
   }
   if (route.page==='results') prefix=`<div class="hint">${icon('ScanSearch',24)}<p>${route.ids.length?'Check the artwork, number and set before adding.':'No clear match. Try a closer photo or search by name and number.'}</p><button class="link" data-do="scan">${route.ids.length?'Scan next':'Retry'}</button></div>`;
   if (route.page==='spotlight') prefix='<p class="note">Featured prints · TCGplayer market prices in USD</p>';
-  if (route.page!=='spotlight') prefix+=searchBox(route.page==='sets'?'Search sets, codes or series':route.page==='results'?'Search all cards instead':undefined);
+  if(route.page==='search'&&Stack.illustrators.length){
+    prefix+='<div class="segmented search-modes" role="group" aria-label="Search by">'+
+      ['Cards','Illustrator'].map((name,i)=>`<button data-do="search-mode" data-id="${i}" aria-pressed="${i===Number(!!route.artist)}" class="${i===Number(!!route.artist)?'on':''}">${name}</button>`).join('')+'</div>';
+  }
+  if (route.page!=='spotlight') prefix+=searchBox(route.page==='sets'?'Search sets, codes or series':route.page==='results'?'Search all cards instead':route.artist?'Search by illustrator name':route.page==='search'?undefined:'Card, number, set or illustrator');
   $('#page').innerHTML=prefix+'<div id="contents"></div>';
   renderContents();
 }
 function renderContents(){
-  const p=route.page, q=route.q||'', noResults=empty('No matches','Try another name or card number.','Search');
+  const p=route.page, q=(route.q||'').trim(), noResults=empty('No matches',route.artist?'Try part of the illustrator’s name.':'Try another name or card number.','Search');
   let body='';
-  if (p==='sets') {
+  if(route.artist&&!q){
+    const artists=Stack.illustrators;
+    body=`<div class="row controls"><small>${count(artists.length,'illustrator')}</small></div><div class="artist-list">`+
+      artists.map(a=>`<button data-do="artist" data-id="${esc(a.name)}"><span>${esc(a.name)}</span><small>${count(a.cards.length,'card')}</small>${icon('ChevronRight',15)}</button>`).join('')+'</div>';
+  } else if (p==='sets') {
     const pool=route.era?sets.filter(s=>Binder.era(s)===route.era):sets;
     const exact=pool.filter(s=>s.code&&s.code===q.trim().toUpperCase());
     const results=Binder.order(exact.length?exact:pool.filter(s=>s.key.includes(Stack.clean(q))||Stack.clean(Binder.era(s)).includes(Stack.clean(q))));
@@ -264,7 +275,7 @@ function renderContents(){
     else if (p==='results'&&!q) cards=route.ids.map(id=>byID.get(id));
     else if (p==='wishlist') cards=state.wishlist.map(id=>byID.get(id));
     else if (p==='spotlight'||p==='search'&&!q) cards=spotlight.map(id=>byID.get(id));
-    if (q) cards=search(q,cards);
+    if (q) cards=route.artist?Stack.artistSearch(q,cards,route.exactArtist):search(q,cards);
     if (p==='search'&&!q) body+=section('Card spotlight');
     else if (p==='results'&&!q && cards.length) {
       const c=cards.shift(), price=quoteFor(c.id,route.finish);
@@ -450,13 +461,14 @@ function showDetail() {
       <div class="detail-caption"><span class="position">${index+1} of ${list.length}</span><span id="finish-preview" aria-live="polite"></span></div></div>
     <div class="detail-body"><h2>${esc(c.name)}</h2>
       <button class="link setlink" data-do="set" data-id="${c.set.id}">${esc(c.set.name)} · ${number(c)} ${icon('ChevronRight',15)}</button>${setMeta(c.set)}
+      ${c.illustrator?`<button class="link artist-link" data-do="artist" data-id="${esc(c.illustrator)}"><span>Illustrated by ${esc(c.illustrator)}</span>${icon('ChevronRight',15)}</button>`:''}
       <section class="variants" aria-labelledby="variant-heading">
         <div class="variant-heading"><h3 id="variant-heading">Variants</h3><span id="entry-status" role="status"></span><small id="variant-total" aria-live="polite"></small></div>
         <div id="variant-list"></div>
       </section>
       <div id="quote"></div>
       <div id="market"></div>
-      <p class="note">TCGplayer prices in USD via ${c.seasonal?'TCGCSV':'TCGdex and dated TCGCSV snapshots'}. A dash means no price for this variant.</p>
+      <p class="note">TCGplayer prices in USD via ${c.seasonal||c.unnumbered?'TCGCSV':'TCGdex and dated TCGCSV snapshots'}. A dash means no price for this variant.</p>
     </div>
     ${overlay.adding?`<div class="savebar">${primary('save','Add to collection','Plus')}</div>`:''}`,{kind:'detail'});
   paintPrice();
@@ -763,7 +775,7 @@ async function exportCSV(){
   const records=[['Series','Set','Number','Name','Printing','Condition','Quantity','Market USD','Price date','Card ID']];
   for (const e of state.entries) {
     const c=byID.get(e.id), p=quoteFor(e.id,e.variant);
-    records.push([c.set.seriesName,c.set.name,c.num,c.name,p?.title||e.title,e.condition,e.qty,p?.market==null?'':(p.market/100).toFixed(2),p?.updated||'',e.id]);
+    records.push([c.set.seriesName,c.set.name,c.unnumbered?'':c.num,c.name,p?.title||e.title,e.condition,e.qty,p?.market==null?'':(p.market/100).toFixed(2),p?.updated||'',e.id]);
   }
   const csv='\uFEFF'+records.map(row=>row.map(v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');
   if(bridge) {
@@ -929,6 +941,17 @@ document.addEventListener('click',event=>{
     case 'retry-camera':scan(true);break;
     case 'export':exportCSV();break;
     case 'find':navigate({page:'search'});$('#query').focus();break;
+    case 'search-mode':
+      if(!!route.artist!==(id==='1')){
+        Object.assign(route,{artist:id==='1',exactArtist:false,q:'',limit:48});
+        render();
+      }
+      $('#query').focus();break;
+    case 'artist':{
+      const open=()=>navigate({page:'search',artist:true,exactArtist:true,q:id});
+      if(sheet.open)leaveEntry(open);else open();
+      break;
+    }
     case 'scan':scan();break;
     case 'scan-set':scan(true,id);break;
     case 'clear-hint':scanHint=null;sheet.querySelector('.bar').outerHTML=titlebar('Scan cards');break;
@@ -976,7 +999,7 @@ document.addEventListener('click',event=>{
 document.addEventListener('input',event=>{
   if(event.target.matches('[data-qty]')&&overlay)setQuantity(event.target.dataset.qty,event.target.valueAsNumber);
   if(event.target.id==='query') {
-    route.q=event.target.value; route.limit=48;renderContents();
+    route.q=event.target.value; route.limit=48;route.exactArtist=false;renderContents();
   }
 });
 document.addEventListener('change',event=>{

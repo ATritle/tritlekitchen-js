@@ -16,6 +16,7 @@ globalThis.Binder=(()=>{
     numbers.split(',').forEach((num,i)=>slots.set(set+'-'+num,Number(flags[i])));
   for(const c of Stack.all){
     if(Stack.holoOnly(c.id))slots.set(c.id,2);
+    else if(c.unnumbered)slots.set(c.id,Object.keys(c.snapshot.variants).reduce((mask,variant)=>mask|kind({variant}),0));
     else if(c.seasonal)slots.set(c.id,kind({variant:c.seasonal.finish}));
   }
   function kind(e){

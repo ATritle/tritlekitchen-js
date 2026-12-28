@@ -18,6 +18,20 @@ globalThis.CardMatcher=(()=>{
     const lengths=new Map();
     function centered(data,start,out,skip){
       let ss=0;
+      // A horizontal band of light changes an entire row together. Compare
+      // the contrast within that row, independently of the lighting.
+      if(skip===-1){
+        for(let i=start;i<start+180;i+=10){
+          let mean=0;
+          for(let j=i;j<i+10;j++)mean+=data[j]/10;
+          for(let j=i;j<i+10;j++){
+            const v=data[j]-mean;
+            ss+=v*v;
+            if(out)out[j-start]=v;
+          }
+        }
+        return ss>1e-8?1/Math.sqrt(ss):0;
+      }
       for(let ch=start;ch<start+180;ch+=60)for(let i=ch+skip;i<ch+10;i++){
         let mean=0;
         for(let j=i;j<i+60;j+=10)mean+=data[j]/6;
@@ -110,6 +124,8 @@ globalThis.CardMatcher=(()=>{
         if(holder&&!top[0].glare&&(!top[0].similarPrint||top[0].combined<.57))
           top[0].fullArt=glareCandidate(target,0);
       }
+      if(holder&&top.length&&!top[0].similarPrint&&top[0].combined<.82)
+        top[0].band=glareCandidate(target,-1);
       // Retain the true runner-up for the ambiguity check even on weak frames.
       return top.slice(0,10);
     }

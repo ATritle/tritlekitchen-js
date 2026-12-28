@@ -66,7 +66,9 @@ globalThis.Scanner = (() => {
     const track=()=>{
       const rect=Framing.cropRect(element.videoWidth,element.videoHeight,Framing.presets.search);
       searchCtx.drawImage(element,...rect,0,0,search.width,search.height);
-      const previousWidth=tracker.previous?tracker.previousWidth:undefined;
+      // A bare Energy can expose the previous card's border. Measure the
+      // new silhouette independently before checking its central symbol.
+      const previousWidth=tracker.previous&&!tracker.previousEnergy?tracker.previousWidth:undefined;
       return Framing.trackTray(searchCtx.getImageData(0,0,search.width,search.height).data,search.width,search.height,previousWidth);
     };
     const recent=new HolderFrames.RecentFrames();
@@ -583,6 +585,8 @@ globalThis.Scanner = (() => {
   }
   function byArtwork(img,hits){
     const first=hits[0],matches=Visual.choices(hits);
+    if(first.detailVerified)return {matches,checked:true,clear:true,
+      evidence:first.detailVerified==='stamp'?'Artwork and stamp area matched':'Artwork and collector number matched'};
     const mark=!['sv','me'].includes(first.card.set.series)&&Printing.symbol(img,first.card.set.id,true);
     if(mark&&!mark.ids.includes(first.card.set.id)&&!first.learned){
       const reprint=Printing.byTitle(mark,'',[first.card]);
@@ -606,7 +610,7 @@ globalThis.Scanner = (() => {
     const footer=Printing.footer(img,symbol.type);
     const mark=footer?null:Printing.symbol(img,hits[0]?.card.set.id,false,Energy.setsFor(symbol.type));
     const initial=Energy.choices(symbol,hits,hint,'',footer,mark);
-    if(initial.checked&&footer?.id===initial.matches[0]?.id)return initial;
+    if(initial.checked&&(initial.matches[0]?.unnumbered||footer?.id===initial.matches[0]?.id||hits[0]?.detailVerified))return initial;
     img.energy=symbol;
     img.footer=footer;
     img.printedSymbol=mark;
@@ -644,6 +648,9 @@ globalThis.Scanner = (() => {
       if(!valid())return empty;
       if(!hits.length&&normalShape&&Visual.ready)hits=Visual.rank(img,tray);
       let matches=Stack.recognize(text).slice(0,120);
+      // A seasonal copy can have exactly the original number and set code.
+      if(hits[0]?.checkStamp)return {matches:Visual.choices(hits),checked:false,plausible:true,
+        evidence:'Check the seasonal stamp',text};
       const printed=Printing.fromMark([...matches,...hits.map(h=>h.card)],mark,text);
       if(printed)return {matches:[...new Set([printed,...matches])],checked:true,printed:true,evidence:printed.set.name+' symbol and number detected'};
       const first=matches[0],winner=hits[0];

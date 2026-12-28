@@ -114,6 +114,16 @@ small{display:block}
 .segmented{display:flex;gap:4px;padding:4px;border-radius:14px;background:#0c111d;margin:16px 0}
 .segmented button{flex:1;font-size:14px;height:35px;color:var(--muted)}
 .segmented .on{border-radius:11px;background:#2d3959;color:var(--ink);box-shadow:0 1px 4px #1a2e651a}
+.search-modes{margin:4px 0 12px;background:var(--surface)}
+.search-modes button{height:39px}
+.artist-list{padding:0 14px;background:var(--surface);border-radius:16px}
+.artist-list button,.artist-link{display:flex;align-items:center;gap:8px;text-align:left;width:100%}
+.artist-list button{min-height:50px;padding:10px 0;font-size:15px;font-weight:650}
+.artist-list button+button{border-top:1px solid var(--line)}
+.artist-list small{margin-left:auto;white-space:nowrap;font-weight:500}
+.artist-list svg,.artist-link svg{color:var(--primary);flex:none}
+.detail-body .artist-link{min-height:40px;font-size:14px;margin-top:3px}
+.cardinfo small.artist-credit{color:var(--primary);white-space:normal;overflow-wrap:anywhere}
 .subgroup{font-size:15px;display:flex;width:100%;justify-content:flex-start;gap:4px;color:var(--primary);margin:10px 0 12px}
 .subgroup small{margin-left:auto}
 .grid+.subgroup{margin-top:24px}

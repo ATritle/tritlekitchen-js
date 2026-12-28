@@ -311,7 +311,7 @@ globalThis.Batch=(()=>{
     const query=$('#batch-query').value.trim();
     const list=query?search(query):editing.candidates.map(id=>byID.get(id));
     $('#batch-options').innerHTML=list.slice(0,60).map(c=>`<button data-do="batch-pick" data-id="${esc(c.id)}">
-      ${cardImage(c)}<span>${esc(c.name)}<small>${esc(c.set.name)} · ${esc(number(c))}</small></span>${check(c.id===editing.id)}
+      ${cardImage(c)}<span>${esc(c.name)}<small>${esc(c.set.name)} · ${esc(number(c))}</small>${query&&c.illustrator?'<small>'+esc(c.illustrator)+'</small>':''}</span>${check(c.id===editing.id)}
       </button>`).join('')||`<p class="note">${query?'No matches. Try another number or name.':'Search the catalog for this card.'}</p>`;
   }
   function change(item) {
@@ -321,7 +321,7 @@ globalThis.Batch=(()=>{
     openSheet(`<div class="bar">${round('batch-back','Back to batch','ChevronLeft')}<h2>Choose match</h2></div>
       <div class="batch-body">${item.thumb?`<img class="compare-shot" src="${item.thumb}" alt="Your scan">`:''}
       ${lesson?'<p class="note">Choosing a different match teaches the scanner on this device.</p>':''}
-      <label class="search">${icon('Search',19)}<input type="search" id="batch-query" placeholder="Card name or number" autocomplete="off"></label>
+      <label class="search">${icon('Search',19)}<input type="search" id="batch-query" placeholder="Card, number or illustrator" autocomplete="off"></label>
       <div id="batch-options"></div></div>`,{kind:'batch-choices'});
     choices();
   }

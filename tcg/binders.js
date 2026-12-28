@@ -147,7 +147,7 @@ globalThis.MyBinders=(()=>{
     const options=sets.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(s=>
       `<option value="${esc(s.id)}">${esc(s.name)}${displayCode(s)?' · '+esc(displayCode(s)):''}</option>`);
     openSheet(titlebar('Choose a card')+`<div class="book-dialog pick-tools">
-      <label class="search">${icon('Search',19)}<input type="search" id="pocket-query" autocomplete="off" autocapitalize="off" aria-label="Search cards" placeholder="Name, set or card number"></label>
+      <label class="search">${icon('Search',19)}<input type="search" id="pocket-query" autocomplete="off" autocapitalize="off" aria-label="Search cards" placeholder="Name, set, number or illustrator"></label>
       <div class="row"><label class="chip"><span id="pocket-set-label">All sets</span>${icon('ChevronDown',15)}
         <select id="pocket-set" aria-label="Choose a set"><option value="">All sets</option>${options.join('')}</select></label>
         <button class="chip" data-do="binder-owned" aria-pressed="false">${icon('Check',15)} Owned only</button></div>
@@ -169,7 +169,7 @@ globalThis.MyBinders=(()=>{
     const root=$('#pocket-results');
     root.innerHTML=`<small class="pick-count" role="status">Pocket ${slot+1} · ${count(pool.length,'card')}</small>`+
       pool.slice(0,limit).map(c=>`<button data-do="binder-place" data-id="${esc(c.id)}">
-        ${cardImage(c)}<span><strong>${esc(c.name)}</strong><small>${esc(c.set.name)} · ${number(c)}</small>${badgeFor(qty.get(c.id))}</span>
+        ${cardImage(c)}<span><strong>${esc(c.name)}</strong><small>${esc(c.set.name)} · ${number(c)}</small>${q&&c.illustrator?'<small>'+esc(c.illustrator)+'</small>':''}${badgeFor(qty.get(c.id))}</span>
         ${icon('Plus',20)}</button>`).join('')+
       (pool.length>limit?'<button data-do="binder-more" class="secondary">Show more cards</button>':'')+
       (pool.length?'':'<p class="note">No cards found. Try another search or change the filters.</p>');
