@@ -205,8 +205,12 @@ globalThis.Energy=(()=>{
     const design=symbol.art?.score>.89?cards.find(c=>c.id===symbol.art.id):null;
     const known=hits.filter(h=>types.get(h.card.id)===symbol.type).map(h=>h.card);
     const learned=hits[0]?.learned&&known[0]===hits[0].card?known[0]:null;
+    // Some kit symbols have no standalone template. A general search
+    // that excludes the correct set cannot disprove the paired reading.
+    const kit=hits[0]?.detailVerified==='fraction'&&known[0]?.set.series==='tk'&&
+      !globalThis.PrintedSymbols?.[known[0].set.id];
     const verified=hits[0]?.detailVerified&&known[0]===hits[0].card&&
-      (!mark?.id||mark.id===known[0].set.id)&&!identified?known[0]:null;
+      (kit||!mark?.id||mark.id===known[0].set.id)&&!identified?known[0]:null;
     const ref=Stack.byID.get(symbol.id);
     const legacy=known[0]&&hits.some(h=>h.card===known[0]&&h.score>.72)?known[0]:null;
     const sameSet=mark?cards.filter(c=>c.set.id===mark.id):[];
@@ -227,7 +231,8 @@ globalThis.Energy=(()=>{
     const checked=!!(confirmed&&!conflict);
     let evidence='';
     if(identified&&identified===first)evidence='Read '+first.set.code+' '+first.num+(conflict?' · Check artwork':'');
-    else if(verified&&verified===first)evidence='Energy and collector number matched';
+    else if(verified&&verified===first)evidence=hits[0].detailVerified==='fraction'?
+      'Energy, set mark and collector number matched':'Energy and collector number matched';
     else if(supported&&supported===first)evidence=first.set.name+' symbol detected';
     else if(!checked)evidence='Check the set and collector number';
     return {matches,checked,energy:true,learned:!!learned&&learned===first,text,evidence};
@@ -236,5 +241,10 @@ globalThis.Energy=(()=>{
     const cards=candidates.get(type);
     return cards?.length?new Set(cards.map(c=>c.set.id)):null;
   }
-  return {inspect,detect,choices,setsFor,type:card=>types.get(card?.id)};
+  // Older Special Energy prints may have a text panel instead of a large
+  // symbol in the center. Permit their verified footer to establish the ID.
+  function verifiedPrint(hit){
+    return hit?.detailVerified==='fraction'||hit?.detailVerified==='number';
+  }
+  return {inspect,detect,choices,setsFor,verifiedPrint,type:card=>types.get(card?.id)};
 })();

@@ -31,6 +31,7 @@ globalThis.Scanner = (() => {
     active.side.reset();
     active.tracker.hold.fixed=mode==='holder';
     if(changed) active.tracker.reset();
+    if(changed||!auto)active.printRecord=null;
     else active.tracker.hold.reset();
     video.style.transform=transform(Framing.presets[mode]);
     active.status('waiting');
@@ -103,6 +104,45 @@ globalThis.Scanner = (() => {
       status('swap');
       return true;
     }
+    // An adjacent copy can have identical artwork at the duplicate
+    // detector's resolution. While waiting for a swap, ask the existing
+    // worker occasionally, and require two fresh reads of a different
+    // set mark + fraction. Never run OCR or queue camera frames here.
+    function checkReprint(at){
+      const last=active.printRecord,peers=globalThis.PrintDetails?.peers[last?.id];
+      if(!last?.id||!peers?.length||at<last.next||!matcher.available)return;
+      const frame=grab();
+      if(!frame)return;
+      last.next=at+165;
+      const job=matcher.query(frame,frame);
+      if(!job){frame.width=frame.height=0;return;}
+      const current=()=>token===generation&&active?.printRecord===last&&active.auto&&active.batch&&
+        tracker.waitingForSwap&&active.current?.box?.tracked&&!document.hidden&&element.isConnected&&
+        !element.paused&&performance.now()-at<200&&canCapture();
+      job.then(hits=>{
+        if(!current())return;
+        const top=hits[0],id=top?.card.id;
+        if(!id||!peers.includes(id)||top.detailVerified!=='fraction'||top.conflict||!Visual.certain(hits)){
+          last.candidate=null;
+          return;
+        }
+        const prior=last.candidate;
+        last.candidate={id,at};
+        if(prior?.id!==id||at-prior.at>420)return;
+        const type=Energy.type(top.card),symbol=Energy.detect(frame);
+        if(symbol&&symbol.type!==type)return;
+        let match;
+        if(symbol){
+          const footer=Printing.footer(frame,symbol.type);
+          const mark=footer?null:Printing.symbol(frame,top.card.set.id,false,Energy.setsFor(symbol.type));
+          match=Energy.choices(symbol,hits,null,'',footer,mark);
+        }else match=byArtwork(frame,hits);
+        if(!match.checked||match.matches[0]?.id!==id||!current())return;
+        verified.set(frame,match);
+        status('swap');
+        onCapture(commit(frame));
+      }).finally(()=>{if(!verified.has(frame))frame.width=frame.height=0;});
+    }
     function matchLive(at){
       const hold=tracker.hold,anchor=hold.first,frames=hold.frames;
       if(!anchor||!matcher.available)return;
@@ -133,7 +173,7 @@ globalThis.Scanner = (() => {
         // Two independent confident matches can tolerate one missing border.
         const proof=top?.learned||observed.box.tracked||(top?.combined??top?.score)>=.81;
         const id=proof&&(Visual.certain(hits)||Visual.panelMatch(frame,hits))&&
-          !Energy.type(top.card)&&!observed.energy?top.card.id:null;
+          (!Energy.type(top.card)||Energy.verifiedPrint(top))&&!observed.energy?top.card.id:null;
         // Store color changes separately from identity votes. Require a
         // consistent visual candidate and confirm its identity at save time.
         const candidate=top&&!top.conflict&&(top.combined??top.score)>=.63?top.card.id:null;
@@ -266,6 +306,8 @@ globalThis.Scanner = (() => {
         active.finishRecord=null;
         tracker.update(result,at,true);
       }
+      if(holder&&active.auto&&active.batch&&tracked.tracked&&result&&tracker.waitingForSwap)
+        checkReprint(at);
       recent.sync(tracker.hold.first,at);
       if(settled) {
         if(holder&&tracked.tracked&&result.energy&&tracker.hold.first.energy?.type===result.energy.type){
@@ -357,6 +399,8 @@ globalThis.Scanner = (() => {
     if(!canvas)return null;
     // Each scan owns a fresh record. A slow result cannot unlock a later card.
     active.finishRecord=null;
+    if(active.batch&&active.mode==='holder')
+      canvas.printRecord=active.printRecord={next:performance.now()+230};
     if(active.batch&&active.mode==='holder'&&CardFinish.enabled){
       canvas.finishRecord=active.finishRecord={};
       canvas.inspectFinish=true;
@@ -586,7 +630,8 @@ globalThis.Scanner = (() => {
   function byArtwork(img,hits){
     const first=hits[0],matches=Visual.choices(hits);
     if(first.detailVerified)return {matches,checked:true,clear:true,
-      evidence:first.detailVerified==='stamp'?'Artwork and stamp area matched':'Artwork and collector number matched'};
+      evidence:first.detailVerified==='stamp'?'Artwork and stamp area matched':
+        first.detailVerified==='fraction'?'Set mark and collector number matched':'Artwork and collector number matched'};
     const mark=!['sv','me'].includes(first.card.set.series)&&Printing.symbol(img,first.card.set.id,true);
     if(mark&&!mark.ids.includes(first.card.set.id)&&!first.learned){
       const reprint=Printing.byTitle(mark,'',[first.card]);
@@ -638,7 +683,7 @@ globalThis.Scanner = (() => {
         if(probe)return {...Energy.choices(symbol,hits,input.setHint),symbol,hits};
         return await resolveEnergy(img,symbol,hits,input.setHint,valid);
       }
-      if((Visual.certain(hits)||Visual.panelMatch(img,hits))&&(!Energy.type(hits[0].card)||hits[0].learned))
+      if((Visual.certain(hits)||Visual.panelMatch(img,hits))&&(!Energy.type(hits[0].card)||hits[0].learned||Energy.verifiedPrint(hits[0])))
         return byArtwork(img,hits);
       // Avoid repeatedly running text recognition on texture or desk clutter.
       if(probe&&tray&&!hits.length&&!active?.current?.box?.tracked)return empty;
@@ -701,8 +746,13 @@ globalThis.Scanner = (() => {
   }
   async function identify(input,valid=()=>true){
     const result=await rankCard(input,valid);
-    if(result.symbol)return resolveEnergy(input,result.symbol,result.hits,input.setHint,valid);
+    if(result.symbol){
+      const print=await resolveEnergy(input,result.symbol,result.hits,input.setHint,valid);
+      if(input.printRecord&&print.checked)input.printRecord.id=print.matches[0]?.id;
+      return print;
+    }
     const {matches,checked,text='',learned=false}=result;
+    if(input.printRecord&&checked)input.printRecord.id=matches[0]?.id;
     if(!checked&&input.setHint&&!result.energy&&!result.evidence)Stack.prioritizeSet(matches,input.setHint,text);
     return {matches,checked,learned,evidence:result.evidence};
   }

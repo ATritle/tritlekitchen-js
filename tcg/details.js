@@ -106,7 +106,16 @@ globalThis.PrintMatch=(()=>{
       if(pos>0)hits.unshift(...hits.splice(pos,1));
       hits[0].printVerified=true;
       hits[0].detailVerified=stamp?'stamp':'number';
-    }else if(stamp)lead.checkStamp=true;
+    }else if(stamp){
+      lead.checkStamp=true;
+      // The plain illustration can tie with several ordinary reprints.
+      // Only compare their different footers when the unstamped artwork
+      // clearly beats every seasonal stamp in the same area.
+      const stamped=results.filter(r=>Stack.byID.get(r.id).seasonal);
+      if(stamped.length&&best.score>.66&&best.score-stamped[0].score>.12&&
+        results.every(r=>Stack.byID.get(r.id).seasonal||index.fields?.[r.id]))
+        lead.plainArtwork=true;
+    }
   }
   return {pack,resolve};
 })();

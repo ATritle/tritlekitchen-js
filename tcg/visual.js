@@ -48,7 +48,7 @@ globalThis.Visual=(()=>{
       script.src=src;script.async=true;
       script.onload=resolve;script.onerror=reject;document.head.append(script);
     });
-    return loading??=Promise.all([load('art-index.js?v=gallery2'),load('print-index.js?v=audit1')])
+    return loading??=Promise.all([load('art-index.js?v=gallery2'),load('print-index.js?v=digits1')])
       .then(unpack).catch(()=>{loading=null;});
   }
   function reference(id){
@@ -162,6 +162,8 @@ globalThis.Visual=(()=>{
       return ranked;
     }
     globalThis.PrintMatch?.resolve(image,ranked);
+    if(!ranked[0].printVerified&&CardMatcher.needsPrint(ranked))
+      globalThis.Collector?.resolve(image,ranked);
     if(ranked[0].detailVerified||ranked[0].checkStamp)return ranked;
     // Reused illustrations can be too close for visual confirmation. Check
     // the printed set box on the same frame, only for strong cross-set ties.
@@ -358,7 +360,7 @@ globalThis.Visual=(()=>{
     warm().then(()=>{
       if(!vectors||closed||typeof Worker==='undefined')return;
       try{
-      worker=new Worker('matcher.js?v=audit1');
+      worker=new Worker('matcher.js?v=digits1');
         worker.onmessage=e=>finish(e.data);
         worker.onerror=e=>{e.preventDefault();dispose();};
         worker.postMessage({vectors,params:globalThis.CardModel});

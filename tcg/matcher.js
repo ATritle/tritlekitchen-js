@@ -127,7 +127,11 @@ globalThis.CardMatcher=(()=>{
       if(holder&&top.length&&!top[0].similarPrint&&top[0].combined<.82)
         top[0].band=glareCandidate(target,-1);
       // Retain the true runner-up for the ambiguity check even on weak frames.
-      return top.slice(0,10);
+      // A Trainer Kit can contain a dozen copies of the same Energy.
+      // Include close artwork ties so the number reader can test every copy.
+      let count=10;
+      if(top[0]?.similarPrint)while(count<top.length&&top[0].combined-top[count].combined<.09)count++;
+      return top.slice(0,count);
     }
     return rank;
   }
