@@ -11,7 +11,7 @@ globalThis.Batch=(()=>{
   const waiting=()=>items.filter(x=>x.pending).length;
   const hasRoom=()=>saved() && waiting()<8;
   const current=item=>items.includes(item);
-  const variantOf=item=>item.variant || (priceFor(item.id)?preferred(priceFor(item.id)):'auto');
+  const variantOf=item=>Stack.holoOnly(item.id)?'holofoil':item.variant || (priceFor(item.id)?preferred(priceFor(item.id)):'auto');
   const qty=()=>items.reduce((n,e)=>n+e.qty,0);
   let batchID=null,saveError=false;
   const missingPhotos=new Set();
@@ -129,7 +129,7 @@ globalThis.Batch=(()=>{
   // draft. The existing account sync carries the selected variant.
   const origins={catalog:'Only finish listed',code:'Set code',reflection:'Reflections',review:'Check finish'};
   function estimate(item){
-    if(!item.inspectFinish||!item.id||item.finishSource==='manual')return;
+    if(!Stack.holoOnly(item.id)&&(!item.inspectFinish||!item.id||item.finishSource==='manual'))return;
     const pick=CardFinish.decide(item.id,priceFor(item.id),item.finishEvidence);
     item.variant=pick.variant;
     item.title=pick.title;
@@ -243,7 +243,8 @@ globalThis.Batch=(()=>{
   function reviewRow(item) {
     const {key,id,thumb,pending,condition,qty}=item;
     const c=byID.get(id),q=priceFor(id),k=variantOf(item);
-    const p=q?.variants[k],variants={...Binder.options(id),...printingOptions(q,k,k==='auto'?'Auto':item.title)};
+    const p=q?.variants[k],variants=Stack.holoOnly(id)?Binder.options(id):
+      {...Binder.options(id),...printingOptions(q,k,k==='auto'?'Auto':item.title)};
     const finish=finishNote(item);
     const meta=c?esc([displayCode(c.set),number(c),c.set.name].filter(Boolean).join(' · ')):pending?'You can keep scanning':'Search by name or number';
     const action=pending?'':`data-do="batch-match" data-id="${key}"`;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://assets.tcgdex.net https://tcgplayer-cdn.tcgplayer.com; connect-src 'self' blob: https://assets.tcgdex.net https://api.tcgdex.net https://aa-card-vault.tritle-aaron.workers.dev; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://assets.tcgdex.net https://tcgplayer-cdn.tcgplayer.com https://images.scrydex.com https://storage.googleapis.com/images.pricecharting.com/; connect-src 'self' blob: https://assets.tcgdex.net https://api.tcgdex.net https://aa-card-vault.tritle-aaron.workers.dev; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0c101a">
   <meta name="color-scheme" content="dark">
@@ -11,12 +11,27 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="A&amp;A Card Vault">
-  <meta name="description" content="Scan English Pokémon cards, check TCGplayer prices, and organize your collection by series and set.">
+  <meta name="description" content="Scan Pokémon cards, check TCGplayer prices, and organize your collection by set or binder.">
+  <link rel="canonical" href="https://www.tritlekitchen.com/tcg/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://www.tritlekitchen.com/tcg/">
+  <meta property="og:title" content="A&amp;A Card Vault • Pokémon TCG Scanner">
+  <meta property="og:description" content="Scan Pokémon cards, check TCGplayer prices, and organize your collection by set or binder.">
+  <meta property="og:image" content="https://www.tritlekitchen.com/tcg/card-vault-preview.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A&amp;A Card Vault with Pikachu, Charizard and Blastoise cards">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="A&amp;A Card Vault • Pokémon TCG Scanner">
+  <meta name="twitter:description" content="Scan Pokémon cards, check TCGplayer prices, and organize your collection by set or binder.">
+  <meta name="twitter:image" content="https://www.tritlekitchen.com/tcg/card-vault-preview.jpg">
+  <meta name="twitter:image:alt" content="A&amp;A Card Vault with Pikachu, Charizard and Blastoise cards">
   <title>A&amp;A Card Vault • Pokémon card scanner</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.png">
   <link rel="apple-touch-icon" href="icon.png">
-  <link rel="stylesheet" href="style.css?v=binders1">
+  <link rel="stylesheet" href="style.css?v=cardart1">
   <script defer src="catalog.js"></script>
   <script defer src="icons.js"></script>
   <script defer src="set-info.js?v=tray3"></script>
@@ -26,14 +41,15 @@
   <script defer src="energy-prints.js?v=pose1"></script>
   <script defer src="set-symbols.js?v=pose1"></script>
   <script defer src="printed-symbols.js?v=marks1"></script>
-  <script defer src="core.js?v=pose1"></script>
+  <script defer src="card-art.js?v=cardart1"></script>
+  <script defer src="core.js?v=cardart1"></script>
   <script defer src="printing.js?v=marks1"></script>
-  <script defer src="binder.js?v=variants1"></script>
+  <script defer src="binder.js?v=cardart1"></script>
   <script defer src="market.js?v=variants1"></script>
   <script defer src="symbols.js"></script>
   <script defer src="energy.js?v=marks1"></script>
   <script defer src="foil-codes.js?v=foil1"></script>
-  <script defer src="foil.js?v=holderfoil2"></script>
+  <script defer src="foil.js?v=cardart1"></script>
   <script defer src="holder-model.js?v=burst1"></script>
   <script defer src="holder.js?v=burst1"></script>
   <script defer src="framing.js?v=holderfoil2"></script>
@@ -44,11 +60,11 @@
   <script defer src="feedback.js?v=reviewtone1"></script>
   <script defer src="scanner.js?v=scanfeedback3"></script>
   <script defer src="drafts.js?v=tray3"></script>
-  <script defer src="batch.js?v=binders1"></script>
+  <script defer src="batch.js?v=cardart1"></script>
   <script defer src="device.js?v=tray3"></script>
-  <script defer src="accounts.js?v=binders1"></script>
+  <script defer src="accounts.js?v=cardart1"></script>
   <script defer src="binders.js?v=binders1"></script>
-  <script defer src="app.js?v=binders1"></script>
+  <script defer src="app.js?v=cardart1"></script>
 </head>
 <body class="signed-out">
   <header id="header"></header>

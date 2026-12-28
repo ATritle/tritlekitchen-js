@@ -113,8 +113,9 @@ function heart(id,extra='') {
   return `<button data-do="heart" data-id="${esc(id)}" class="round heart ${extra} ${liked?'liked':''}" aria-pressed="${liked}" aria-label="${liked?'Remove from':'Add to'} wishlist">${icon('Heart',20,liked?'currentColor':'none')}</button>`;
 }
 function cardImage(c,large=false) {
-  const src=c.seasonal||c.energyProduct?c.image:c.image.startsWith('https:')?c.image+(large?'/high.webp':'/low.webp'):c.image;
-  return `<span class="art"><span>${icon('Layers3',25)}${esc(c.name)}</span>${src?`<img alt="${esc(c.name)}" ${large?'':'loading="lazy"'} src="${esc(src)}">`:''}</span>`;
+  const [src,...rest]=Stack.displayImages(c,large);
+  const backup=rest.length?`data-backup="${esc(rest.join(' '))}"`:'';
+  return `<span class="art"><span>${icon('Layers3',25)}${esc(c.name)}</span>${src?`<img alt="${esc(c.name)}" ${large?'':'loading="lazy"'} ${backup} src="${esc(src)}">`:''}</span>`;
 }
 // Keep catalog abbreviations searchable even when the physical card uses a symbol.
 function displayCode(s){return globalThis.SetSymbols?.[s.id]?'':s.code||'';}
@@ -977,6 +978,12 @@ document.addEventListener('change',event=>{
     case 'upload':if(el.files[0]) {Scanner.stop();readCard('photo',el.files[0]);el.value='';}break;
   }
 });
+document.addEventListener('load',event=>{
+  const img=event.target;
+  if(img.tagName==='IMG'&&img.parentElement?.classList.contains('art')){
+    img.classList.toggle('sideways',img.naturalWidth>img.naturalHeight);
+  }
+},true);
 document.addEventListener('error',event=>{
   const img=event.target;
   if(img.tagName!=='IMG')return;
@@ -984,6 +991,13 @@ document.addEventListener('error',event=>{
     img.dataset.failed=img.getAttribute('src');
     const {id,variant,copies}=overlay;
     paintFinish(byID.get(id),variant,copies.find(e=>e.variant===variant).title,priceFor(id));
+    return;
+  }
+  if(img.dataset.backup){
+    const [next,...rest]=img.dataset.backup.split(' ');
+    img.dataset.backup=rest.join(' ');
+    if(img.dataset.base)img.dataset.base=next;
+    img.src=next;
     return;
   }
   if(img.closest('.enlarge')&&$('#finish-preview'))$('#finish-preview').textContent='Image unavailable';

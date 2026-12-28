@@ -37,6 +37,36 @@ globalThis.Stack = (() => {
     return group;
   }).reverse();
   const all = sets.flatMap(s=>s.cards);
+  // Display sources only. A listing photo must never change the card being
+  // priced, counted or matched by the scanner. Try the smaller file on error.
+  function displayImages(c,large=false){
+    const images=[];
+    const sizes=(big,small)=>{if(large)images.push(big);images.push(small);};
+    const kit=globalThis.KitArtwork?.[c.set.id];
+    const product=globalThis.CardProducts?.[c.id];
+    if(kit||c.id==='mep-120'){
+      const key=kit?kit+'-'+c.num:c.id;
+      const path='https://images.scrydex.com/pokemon/'+key+'/';
+      sizes(path+'large',path+'small');
+    }else if(c.id==='mfb-33'||c.id==='mfb-34'){
+      // My First Battle has separate deck listings. Use the Pikachu deck pair.
+      const key=c.id==='mfb-33'?'corrkvijiegj2kiu74k4':'py7oo2t2wvmshhcj';
+      const path='https://storage.googleapis.com/images.pricecharting.com/'+key+'/';
+      sizes(path+'1600.jpg',path+'240.jpg');
+    }else if(product){
+      const path='https://tcgplayer-cdn.tcgplayer.com/product/'+product;
+      sizes(path+'_400w.jpg',path+'_200w.jpg');
+      // The set feed omits these image links even where the files exist.
+      if(c.set.id==='mep'&&(+c.num<=31||(+c.num>=37&&+c.num<=45))){
+        images.push('https://assets.tcgdex.net/en/me/mep/'+c.num+'/low.webp');
+      }
+    }else if(c.seasonal||c.energyProduct||c.image.startsWith('art/')){
+      images.push(c.image);
+    }else if(c.image){
+      sizes(c.image+'/high.webp',c.image+'/low.webp');
+    }
+    return images;
+  }
   const knownCodes=new Set(sets.map(s=>s.code).filter(Boolean));
   function setClues(text){
     const codes=new Set(),ids=new Set();
@@ -154,6 +184,12 @@ globalThis.Stack = (() => {
     '1st-edition':'1st edition','1st-edition-holofoil':'1st edition holofoil',
     unlimited:'Unlimited','unlimited-holofoil':'Unlimited holofoil',unknown:'Unspecified'};
   const label = k => names[k] || k.replaceAll('-',' ').replace(/^./,x=>x.toUpperCase());
+  // Keep the Classic Collection (30th-c) independent of the main checklist.
+  const holoOnly=id=>byID.get(id)?.set.id==='30th';
+  function finishQuote(id,q){
+    if(!holoOnly(id))return q;
+    return {...q,variants:{holofoil:{...q?.variants?.holofoil,title:names.holofoil}}};
+  }
   function quote(data) {
     const feed=data.pricing?.tcgplayer;
     const variants = {};
@@ -191,7 +227,7 @@ globalThis.Stack = (() => {
       } else if (v.subtype==='unlimited' && key===base) variants[key].title=title;
     }
     if (!Object.keys(variants).length) variants.unknown=item(label('unknown'));
-    return {rarity:data.rarity, variants};
+    return finishQuote(data.id,{rarity:data.rarity,variants});
   }
   function preferred(q) {
     const keys=Object.keys(q?.variants||{});
@@ -237,6 +273,6 @@ globalThis.Stack = (() => {
       }
     });
   }
-  return {all,sets,series,byID,bySet,search,hasTitle,recognize,exactPrint,prioritizeSet,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted};
+  return {all,sets,series,byID,bySet,search,hasTitle,recognize,exactPrint,prioritizeSet,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted,holoOnly,finishQuote,displayImages};
 })();
 

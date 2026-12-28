@@ -159,6 +159,7 @@ globalThis.CardFinish=(()=>{
   // Use catalog availability as a constraint, never a price ranking.
   // A regular code alone cannot separate a normal print from a holo.
   function decide(id,q,evidence){
+    if(Stack.holoOnly(id))return {variant:'holofoil',title:Stack.label('holofoil'),source:'catalog'};
     const options=Binder.variants(id,q);
     const unknown={variant:'unknown',title:'Unspecified',source:'review'};
     if(!evidence||(!Binder.mask(id)&&!Object.keys(q?.variants||{}).some(k=>k!=='unknown')))return unknown;

@@ -14,7 +14,10 @@ globalThis.Binder=(()=>{
   const keys=['normal','holofoil','reverse-holofoil'];
   for(const [set,[numbers,flags]] of Object.entries(globalThis.FinishIndex||{}))
     numbers.split(',').forEach((num,i)=>slots.set(set+'-'+num,Number(flags[i])));
-  for(const c of Stack.all)if(c.seasonal)slots.set(c.id,kind({variant:c.seasonal.finish}));
+  for(const c of Stack.all){
+    if(Stack.holoOnly(c.id))slots.set(c.id,2);
+    else if(c.seasonal)slots.set(c.id,kind({variant:c.seasonal.finish}));
+  }
   function kind(e){
     if(!e||['auto','unknown'].includes(e.variant))return 0;
     const value=(e.variant.startsWith('print-')?e.title:e.variant)||'';
@@ -30,6 +33,7 @@ globalThis.Binder=(()=>{
   // Build from catalog finishes, market metadata and stored copies. Keep a
   // previously saved variant editable even when a quote disappears.
   function variants(id,q,existing=[]){
+    if(Stack.holoOnly(id))return Stack.finishQuote(id,q).variants;
     const items=options(id),quoted=q?.variants||{};
     if(quoted.unlimited&&!quoted.normal)delete items.normal;
     if(quoted['unlimited-holofoil']&&!quoted.holofoil)delete items.holofoil;
@@ -39,6 +43,32 @@ globalThis.Binder=(()=>{
     return items;
   }
   const maxQty=10000000;
+  // Older snapshots can hold several finish labels for the same physical print.
+  // Merge copies only within a condition. Scanned rows keep their individual IDs.
+  function normalizeFinishes(value,draft){
+    const grouped=new Map();
+    const fixed={variant:'holofoil',title:Stack.label('holofoil')};
+    value.entries=value.entries.filter(row=>{
+      if(!Stack.holoOnly(row.id))return true;
+      Object.assign(row,fixed);
+      const key=Stack.keyOf(row),prior=grouped.get(key);
+      if(!prior||prior.qty+row.qty>maxQty){grouped.set(key,row);return true;}
+      prior.qty+=row.qty;
+      prior.added=Math.max(prior.added,row.added);
+      return false;
+    });
+    for(const id of Object.keys(value.prices||{})){
+      if(Stack.holoOnly(id))value.prices[id]=Stack.finishQuote(id,value.prices[id]);
+    }
+    let changed=false;
+    for(const item of draft?.items||[]){
+      if(Stack.holoOnly(item.id)&&(item.variant!==fixed.variant||item.title!==fixed.title)){
+        Object.assign(item,fixed,{finishSource:'catalog'});
+        changed=true;
+      }
+    }
+    return changed;
+  }
   // A zero is an edit instruction only. No empty rows are persisted or synced.
   function applyVariants(entries,id,rows,adding=false){
     const next=adding?entries.slice():entries.filter(e=>e.id!==id);
@@ -96,5 +126,5 @@ globalThis.Binder=(()=>{
     }
     return '<span class="checklist">'+row('Cards owned',cards,totalCards,'unique-track')+row('Master set',done,total,'master-track')+'</span>';
   }
-  return {kind,options,variants,applyVariants,maxQty,progress,badges,checklist,era,order,eras,mask:id=>slots.get(id)||0};
+  return {kind,options,variants,normalizeFinishes,applyVariants,maxQty,progress,badges,checklist,era,order,eras,mask:id=>slots.get(id)||0};
 })();

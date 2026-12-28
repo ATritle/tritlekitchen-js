@@ -244,9 +244,10 @@ globalThis.Account=(()=>{
         }
       }
     }
+    const draftUpdated=Binder.normalizeFinishes(value,draft);
     state=value;
     await writeState(state);
-    if(useServer||legacy)Drafts.save(draft?.id,draft?.items||[]);
+    if(useServer||legacy||draftUpdated)Drafts.save(draft?.id,draft?.items||[]);
     // Remove obsolete photos only after the incoming version is saved locally.
     if(useServer&&previous){
       const retained=new Set(draft?.id===previous.id?draft.items.map(i=>i.key):[]);
