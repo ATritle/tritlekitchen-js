@@ -90,6 +90,14 @@ globalThis.CardMatcher=(()=>{
           hit.combined=(1-params.weight)*hit.score+params.weight*similarity;
         }
         top.sort((a,b)=>b.combined-a.combined);
+        // Two editions can share the illustration and layout. One extra
+        // comparison of the finalists avoids a higher threshold for all cards.
+        if(top[1]&&top[0].combined-top[1].combined<.16){
+          const a=top[0].i*width,b=top[1].i*width;
+          let overlap=0;
+          for(let j=0;j<width;j++)overlap+=vectors[a+j]*vectors[b+j];
+          if(overlap>=.90)top[0].similarPrint=true;
+        }
       }
       if(stripe&&top.length&&top[0].combined<.62&&!certain(top,params))
         top[0].glare=glareCandidate(target);
@@ -98,15 +106,22 @@ globalThis.CardMatcher=(()=>{
     }
     return rank;
   }
+  // The worker only knows the reference vectors. Once card identities are
+  // attached, a second printing with the same title also needs a clear lead.
+  function needsPrint(hits){
+    const [best,next]=hits;
+    return !!best?.similarPrint||!!(best?.card?.key&&best.card.key===next?.card?.key&&
+      best.combined-next.combined<.16&&!(best.score>=.9&&best.combined>=.9));
+  }
   function certain(hits,params){
     const best=hits[0],next=hits[1];
-    if(!best)return false;
+    if(!best||needsPrint(hits))return false;
     if(!params||best.combined===undefined)
       return best.score>=.89&&best.score-(next?.score||0)>=.085;
     return best.score>=.57&&best.similarity>=.65&&best.combined>=params.minimum&&
       best.combined-(next?.combined||0)>=params.margin;
   }
-  return {create,certain};
+  return {create,certain,needsPrint};
 })();
 
 // Only one request is in flight. Do not build a backlog of stale video frames.

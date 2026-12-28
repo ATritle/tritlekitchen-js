@@ -649,7 +649,7 @@ globalThis.Scanner = (() => {
         const supported=matches.includes(winner.card);
         const corrected=winner.personal>=.88&&winner.personalMargin>=.075;
         const strong=!winner.conflict&&(Visual.certain(hits)||
-          (score>=.72&&gap>.07&&supported&&winner.score>=.57));
+          (!CardMatcher.needsPrint(hits)&&score>=.72&&gap>.07&&supported&&winner.score>=.57));
         const usable=score>=.6&&winner.score>=.46;
         const printed=/\d\s*\/\s*\d/.test(text);
         const tied=first&&hits.find(h=>h.card===first&&

@@ -44,7 +44,7 @@ globalThis.Visual=(()=>{
   function warm(){
     return loading??=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
-      script.src='art-index.js?v=tray3';script.async=true;
+      script.src='art-index.js?v=gallery2';script.async=true;
       script.onload=resolve;script.onerror=reject;document.head.append(script);
     }).then(unpack).catch(()=>{loading=null;});
   }
@@ -101,7 +101,18 @@ globalThis.Visual=(()=>{
       }
     }
     if(!rows?.length||(rows[0].score<.48&&!(rows[0].combined>.58)))return [];
-    return rows.map(row=>({...row,card:cards[row.i]}));
+    const ranked=rows.map(row=>({...row,card:cards[row.i]}));
+    const [best,next]=ranked;
+    // Reused illustrations can be too close for visual confirmation. Check
+    // the printed set box on the same frame, only for strong cross-set ties.
+    if(image?.width&&next&&best.card.key===next.card.key&&CardMatcher.needsPrint(ranked)&&
+       best.score>=.90&&best.combined>=.90&&best.score-next.score>.006&&best.combined-next.combined>.01&&
+       !ranked.slice(1).some(h=>h.card.set===best.card.set&&best.combined-h.combined<.16)){
+      const code=CardFinish.readCode(image,best.card.set.id,true);
+      if(code?.setConfirmed||(code?.setMargin>.025&&Math.max(code.light,code.dark)>.78&&best.score>.95))
+        best.printVerified=true;
+    }
+    return ranked;
   }
   function trainingPair(image,wide){
     const aligned=sample(image),fixed=sample(wide);
@@ -141,7 +152,7 @@ globalThis.Visual=(()=>{
     if(rows[0]?.learned)return true;
     if(rows[0]?.extraCrop&&rows[0].combined<.78)return false;
     if(rows[0]?.conflict)return false;
-    if(rows[0]?.glareVerified)return true;
+    if(rows[0]?.glareVerified||rows[0]?.printVerified)return true;
     return CardMatcher.certain(rows,globalThis.CardModel);
   }
   // The holder can cast a vertical shadow or a stripe of glare. Compare
@@ -165,6 +176,7 @@ globalThis.Visual=(()=>{
   function panelMatch(image,rows){
     const best=rows[0];
     if(!image.panel||!best||best.conflict||best.personal||best.extraCrop||
+       (CardMatcher.needsPrint(rows)&&best.card.set.id===rows[1]?.card.set.id)||
        !(best.score>=.55&&best.combined>=.62&&rows[1]&&best.combined-rows[1].combined>=.12)||
        !['sv','me'].includes(best.card.set.series)||Energy.type(best.card))return false;
     const target=sample(image);
@@ -195,7 +207,7 @@ globalThis.Visual=(()=>{
     warm().then(()=>{
       if(!vectors||closed||typeof Worker==='undefined')return;
       try{
-      worker=new Worker('matcher.js?v=holderfoil2');
+      worker=new Worker('matcher.js?v=gallery2');
         worker.onmessage=e=>finish(e.data);
         worker.onerror=e=>{e.preventDefault();dispose();};
         worker.postMessage({vectors,params:globalThis.CardModel});
@@ -209,7 +221,7 @@ globalThis.Visual=(()=>{
         personal=data.personal;
         const stripe=!!target.stripe&&!personal;
         if(!worker)return Promise.resolve(HolderLearning.combine(hits(rankFeatures(target,stripe),image),personal));
-        source=stripe?image:null;
+        source=image;
         return new Promise(resolve=>{
           pending=resolve;
           timeout=setTimeout(dispose,1200);
@@ -245,7 +257,8 @@ globalThis.Visual=(()=>{
        card.set.cards.filter(c=>c.key===card.key).length===1&&
        CardFinish.readCode(image,card.set.id,true)?.setConfirmed)return lead;
     const hit=hits.find(h=>h.score>=.64&&h.score>=hits[0].score-.04&&names.includes(h.card.key));
-    if(!hit||hit.card.key.length<4)return null;
+    if(!hit||hit.card.key.length<4||
+       (CardMatcher.needsPrint(hits)&&hits[1]?.card.key===card.key))return null;
     const stem=k=>k.replace(/(?:ex|gx|vmax|vstar|v)$/,'');
     if(hits.some(h=>h!==hit&&h.score>hit.score-.10&&stem(h.card.key)===stem(hit.card.key)))return null;
     return hit;
