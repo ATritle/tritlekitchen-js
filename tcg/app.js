@@ -426,12 +426,12 @@ function syncVariants(ctx){
   }
   if(!choices[ctx.variant])ctx.variant=choices[preferred(q)]?preferred(q):ctx.copies[0].variant;
 }
-function detail(id,editing) {
+function detail(id,editing,expanded=false) {
   const existing=state.entries.filter(e=>e.id===id);
   const adding=route.page==='results';
   const copies=adding?[]:existing.map(e=>({...e}));
   const selected=copies.find(e=>keyOf(e)===editing)||copies[0];
-  const ctx=overlay={id,adding,copies,variant:selected?.variant,dirty:false};
+  const ctx=overlay={id,adding,copies,variant:selected?.variant,dirty:false,expanded};
   if(adding&&route.ids[0]===id&&route.finish)ctx.variant=route.finish;
   syncVariants(ctx);
   // A single scan adds a new copy. Browsing a set shows the actual counts.
@@ -457,8 +457,12 @@ function showDetail() {
   const c=byID.get(id),list=c.set.cards,index=list.indexOf(c);
   const nav=(step,next)=>`<button class="round step-card ${step<0?'prev':'next'}" data-do="step-card" data-id="${step}" aria-label="${step<0?'Previous':'Next'} card" ${next?'':'disabled'}>${icon(step<0?'ChevronLeft':'ChevronRight',21)}</button>`;
   openSheet(`<div class="detail-head"><div class="bar">${round('close','Close','X')}${heart(id)}</div>
-      ${nav(-1,list[index-1])}<button class="enlarge" aria-label="Enlarge card" data-do="zoom">${cardImage(c,true)}</button>${nav(1,list[index+1])}
-      <div class="detail-caption"><span class="position">${index+1} of ${list.length}</span><span id="finish-preview" aria-live="polite"></span></div></div>
+      ${nav(-1,list[index-1])}<button class="enlarge" aria-label="Enlarge card" data-do="zoom" aria-expanded="${!!overlay.expanded}" aria-describedby="turn-help">
+        <span class="turn-card">${cardImage(c,true)}<img class="card-back" draggable="false" alt="" src="art/card-back.jpg"></span>
+      </button>${nav(1,list[index+1])}
+      <div class="detail-caption"><span class="position">${index+1} of ${list.length}</span><span id="finish-preview" aria-live="polite"></span>
+        <button class="flip" data-do="flip" aria-pressed="false" aria-label="Show card back">Flip</button>
+      </div><span hidden id="turn-help">Hold and drag to turn the card. Swipe to change cards.</span></div>
     <div class="detail-body"><h2>${esc(c.name)}</h2>
       <button class="link setlink" data-do="set" data-id="${c.set.id}">${esc(c.set.name)} · ${number(c)} ${icon('ChevronRight',15)}</button>${setMeta(c.set)}
       ${c.illustrator?`<button class="link artist-link" data-do="artist" data-id="${esc(c.illustrator)}"><span>Illustrated by ${esc(c.illustrator)}</span>${icon('ChevronRight',15)}</button>`:''}
@@ -470,7 +474,7 @@ function showDetail() {
       <div id="market"></div>
       <p class="note">TCGplayer prices in USD via ${c.seasonal||c.unnumbered?'TCGCSV':'TCGdex and dated TCGCSV snapshots'}. A dash means no price for this variant.</p>
     </div>
-    ${overlay.adding?`<div class="savebar">${primary('save','Add to collection','Plus')}</div>`:''}`,{kind:'detail'});
+    ${overlay.adding?`<div class="savebar">${primary('save','Add to collection','Plus')}</div>`:''}`,{kind:overlay.expanded?'detail expanded':'detail'});
   paintPrice();
 }
 function printingOptions(q,key,title) {
@@ -600,7 +604,7 @@ function paintFinish(card,key,title,q){
   label.textContent=finish+(kind===2||kind===4?' preview':photo?' · Listing image':'');
   label.title=title+(photo?' · TCGplayer listing image':'');
   img.alt=card.name+' · '+label.textContent;
-  sheet.querySelector('.enlarge').setAttribute('aria-label','Zoom '+img.alt);
+  labelViewer();
 }
 function paintQuote(){
   const target=$('#quote');
@@ -636,7 +640,11 @@ function stepCard(step){
   const c=byID.get(overlay?.id);
   if(!c||!sheet.classList.contains('detail'))return;
   const next=c.set.cards[c.set.cards.indexOf(c)+step];
-  if(next)leaveEntry(()=>detail(next.id));
+  const expanded=overlay.expanded;
+  if(next)leaveEntry(()=>{
+    detail(next.id,undefined,expanded);
+    sheet.querySelector('.enlarge').focus({preventScroll:true});
+  });
 }
 function saveStatus(ctx,text,warning=false){
   if(ctx!==overlay||!$('#entry-status'))return;
@@ -807,13 +815,66 @@ function scanStatus(status) {
   if(!view || !$('#scan-status'))return;
   const found=status!=='waiting'&&status!=='busy';
   view.classList.toggle('detected',found);
-  const label=status==='busy'?(Batch.saved()?'Processing scans… leave the next card in place':'Review batch to retry autosave'):
+  const label=status==='busy'&&scanLanguage()!=='en'?'Reading the set code…':
+    status==='busy'?(Batch.saved()?'Processing scans… leave the next card in place':'Review batch to retry autosave'):
     status==='reading'?'Reading the card…':
     status==='retry'?'Trying again · Hold still':
     status==='adjust'?'Still checking · Shift the card slightly':
-    status==='swap'?'Captured · Swap cards now':found?(state.autoScan===false?'Card detected':'Hold still while the card is identified'):
+    status==='swap'?(scanLanguage()==='en'?'Captured · Swap cards now':'Swap cards or tap Capture to retry'):found?(state.autoScan===false?'Card detected':'Hold still while the card is identified'):
     (state.scanMode==='handheld'?'Fit the whole card inside the guide':'Place one card in the holder');
   if($('#scan-status').textContent!==label) $('#scan-status').textContent=label;
+}
+const scanLanguage=()=>$('#scan-language')?.value||'en';
+function scannerHeader(){
+  const choices=Object.entries(SetReader.languages).map(([code,name])=>`<option value="${code}">${name}</option>`).join('');
+  return `<div class="bar"><h2>Scan cards</h2><select id="scan-language" aria-label="Card language" ${Batch.hasItems()?'disabled':''}>${choices}</select>${round('close','Close','X')}</div>`;
+}
+function setMode(){
+  const language=scanLanguage(),foreign=language!=='en';
+  const panel=$('#set-lookup');
+  delete panel.dataset.busy;
+  panel.hidden=!foreign;
+  $('#batch-mode').hidden=foreign;
+  $('#scan-links').hidden=foreign||Batch.hasItems();
+  sheet.classList.toggle('set-reader',foreign);
+  if(foreign){
+    const sets=SetReader.entries().filter(s=>s.language===language).sort((a,b)=>a.code.localeCompare(b.code,'en',{numeric:true}));
+    panel.innerHTML=`<div id="set-result" role="status">Keep the bottom-left code in focus</div>
+      <select id="set-code" aria-label="Look up a printed set code"><option value="">Look up a set code</option>
+      ${sets.map(s=>`<option value="${esc(s.code)}">${esc(s.code)} · ${esc(s.name)}</option>`).join('')}</select>
+      <small>Set ID only · Scans stay out of your collection</small>`;
+  }
+  if($('#scan-status'))cameraPreferences();
+}
+function displaySet(target,set,prefix){
+  target.textContent=set?prefix+set.code+' · '+set.name:'Code unclear · Try again or look up the code';
+}
+async function identifySet(input){
+  const target=$('#set-result'),panel=$('#set-lookup'),language=scanLanguage();
+  if(!target||panel.dataset.busy)return;
+  const valid=()=>target.isConnected&&!panel.hidden&&scanLanguage()===language;
+  panel.dataset.busy='1';
+  target.textContent='Reading the set code…';
+  const capture=sheet.querySelector('[data-do=capture]');
+  if(capture)capture.disabled=true;
+  $('#set-code').disabled=true;
+  let result;
+  try{result=await SetReader.identify(input,language,Scanner.readSetLine,valid);}
+  catch{/* Keep manual set lookup available when an image cannot be read. */}
+  finally{
+    if(valid()){
+      delete panel.dataset.busy;
+      if(capture)capture.disabled=false;
+      $('#set-code').disabled=false;
+      $('#set-code').value='';
+      displaySet(target,result?.set,result?.checked?'':'Check · ');
+      target.className=result?.checked?'confirmed':'';
+      flashScan($('#viewfinder .guide'),!!result?.checked);
+    }
+  }
+}
+function cameraReady(){
+  return scanLanguage()==='en'?Batch.hasRoom():!$('#set-lookup')?.dataset.busy;
 }
 function cameraPreferences() {
   const mode=state.scanMode||'holder',auto=state.autoScan!==false;
@@ -824,11 +885,14 @@ function cameraPreferences() {
   $('#auto-scan').setAttribute('aria-checked',String(auto));
   $('#auto-scan .switch').classList.toggle('active',auto);
   Batch.controls();
-  Scanner.configure(mode,auto,Batch.enabled());
+  const language=scanLanguage();
+  if(language!=='en')$('#scan-links').hidden=true;
+  Scanner.configure(mode,auto,language!=='en'||Batch.enabled(),language);
 }
 let scanHint=null;
 function captured(image) {
   if (!image) return;
+  if(scanLanguage()!=='en')return identifySet(image);
   image.setHint=scanHint;
   if(Batch.enabled()) Batch.capture(image);
   else readCard('capture',image);
@@ -840,7 +904,7 @@ function scan(resume=false,preferredSet=resume?scanHint:null) {
   closeSheet();
   if (bridge) { readCard('camera');return; }
   const target=bySet.get(scanHint);
-  const header=target?`<div class="bar"><button class="link clear-hint" data-do="clear-hint" aria-label="Stop preferring ${esc(target.name)}">Prefer ${esc(setLabel(target))} ${icon('X',17)}</button>${round('close','Close','X')}</div>`:titlebar('Scan cards');
+  const header=target?`<div class="bar"><button class="link clear-hint" data-do="clear-hint" aria-label="Stop preferring ${esc(target.name)}">Prefer ${esc(setLabel(target))} ${icon('X',17)}</button>${round('close','Close','X')}</div>`:scannerHeader();
   openSheet(header+`<div class="scanbody">
     <div class="segmented" aria-label="Camera framing">
       <button data-do="mode" data-id="holder">Fixed · 2.55×</button>
@@ -848,6 +912,7 @@ function scan(resume=false,preferredSet=resume?scanHint:null) {
     </div>
     <div id="viewfinder"><video muted autoplay playsinline></video><div class="guide"></div><p>Starting camera…</p></div>
     <p class="note" id="scan-status" role="status">Starting camera…</p>
+    <div id="set-lookup" hidden></div>
     <div class="scan-toggles">
       <button role="switch" id="auto-scan" data-do="auto">Auto scan<span class="switch"></span></button>
       <button role="switch" id="batch-mode" data-do="batch-toggle">Batch<span class="switch"></span></button>
@@ -864,7 +929,7 @@ function scan(resume=false,preferredSet=resume?scanHint:null) {
   cameraPreferences();
   Scanner.start(view.querySelector('video'),{
     mode:state.scanMode||'holder',auto:state.autoScan!==false,status:scanStatus,
-    batch:Batch.enabled(),canCapture:Batch.hasRoom,
+    batch:Batch.enabled(),canCapture:cameraReady,
     onCapture:image=>{if(view.isConnected)captured(image);}
   }).then(()=>{
     if (!view.isConnected) return;
@@ -954,7 +1019,7 @@ document.addEventListener('click',event=>{
     }
     case 'scan':scan();break;
     case 'scan-set':scan(true,id);break;
-    case 'clear-hint':scanHint=null;sheet.querySelector('.bar').outerHTML=titlebar('Scan cards');break;
+    case 'clear-hint':scanHint=null;sheet.querySelector('.bar').outerHTML=scannerHeader();break;
     case 'photo':if(bridge)readCard('photo');else $('#upload').click();break;
     case 'mode':state.scanMode=id;cameraPreferences();save();break;
     case 'auto':state.autoScan=state.autoScan===false;cameraPreferences();save();break;
@@ -972,7 +1037,11 @@ document.addEventListener('click',event=>{
     case 'step-card':stepCard(+id);break;
     case 'variant-price':selectVariant(id);break;
     case 'copy-more':case 'copy-less':adjustCopy(id,action==='copy-more'?1:-1);break;
-    case 'zoom':sheet.classList.toggle('expanded');break;
+    case 'zoom':
+      overlay.expanded=sheet.classList.toggle('expanded');
+      labelViewer();
+      break;
+    case 'flip':flipViewer();break;
     case 'retry-price':if(!overlay.loading){overlay.retry=true;updateDetail(overlay);}break;
     case 'hide':state.hidden=!state.hidden;save();renderKeepingScroll();if(sheet.open)settings();break;
     case 'sort':showSort();break;
@@ -1008,7 +1077,20 @@ document.addEventListener('change',event=>{
   switch(el.id) {
     case 'era':route.era=el.value;renderContents();break;
     case 'filter':filter=el.value;renderContents();break;
-    case 'upload':if(el.files[0]) {Scanner.stop();readCard('photo',el.files[0]);el.value='';}break;
+    case 'scan-language':setMode();break;
+    case 'set-code':
+      if(el.value){
+        $('#set-result').className='';
+        displaySet($('#set-result'),SetReader.lookup(scanLanguage(),el.value),'');
+      }
+      break;
+    case 'upload':
+      if(el.files[0]){
+        if(scanLanguage()!=='en')identifySet(el.files[0]);
+        else{Scanner.stop();readCard('photo',el.files[0]);}
+        el.value='';
+      }
+      break;
   }
 });
 document.addEventListener('load',event=>{
@@ -1041,10 +1123,108 @@ function dismissDetail(){
   if(sheet.classList.contains('detail'))return leaveEntry(closeSheet);
   Batch.dismiss();
 }
-let swipe;
+function labelViewer(){
+  const button=sheet.querySelector('.enlarge');
+  if(!button)return;
+  const back=button.classList.contains('back-up');
+  const name=back?'card back':button.querySelector('.art img')?.alt||'card';
+  button.setAttribute('aria-expanded',String(!!overlay.expanded));
+  button.setAttribute('aria-label',(overlay.expanded?'Shrink ':'Enlarge ')+name);
+  const flip=sheet.querySelector('.flip');
+  flip.textContent=back?'Front':'Flip';
+  flip.setAttribute('aria-pressed',String(back));
+  flip.setAttribute('aria-label',back?'Show card front':'Show card back');
+}
+// Switch the visible surface exactly at edge-on. Some WebKit compositors
+// flatten the two faces of a transformed image inside a button.
+function turnTo(button,angle,tilt=0,scale=1){
+  const halfTurns=Math.round(angle/180);
+  button.classList.toggle('back-up',halfTurns%2!==0);
+  button.querySelector('.turn-card').style.transform='rotateX('+tilt+'deg) rotateY('+(angle-halfTurns*180)+'deg) scale('+scale+')';
+  button.viewAngle=angle;
+}
+function flipViewer(angle){
+  const button=sheet.querySelector('.enlarge');
+  if(!button)return;
+  const prior=Number(button.dataset.angle||0),start=button.viewAngle||0;
+  const end=angle??(prior%360?prior-180:prior+180);
+  button.dataset.angle=end;
+  button.classList.remove('turning');
+  cancelAnimationFrame(button.motion);
+  const began=performance.now();
+  const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:Math.min(330,Math.abs(end-start)*2);
+  function rotate(now){
+    if(!button.isConnected)return;
+    const t=duration?Math.max(0,Math.min(1,(now-began)/duration)):1;
+    turnTo(button,start+(end-start)*(.5-.5*Math.cos(Math.PI*t)));
+    if(t<1)button.motion=requestAnimationFrame(rotate);
+    else labelViewer();
+  }
+  rotate(began);
+}
+// A swipe starts moving immediately. A stationary press reserves the
+// horizontal gesture for the card itself, even when it turns edge-on.
+let swipe,turn,ignoreTapUntil=0;
+function finishTurn(cancel=false){
+  const t=turn;
+  if(!t)return;
+  clearTimeout(t.timer);
+  turn=null;
+  if(t.button.isConnected&&t.held){
+    swipe=null;
+    ignoreTapUntil=performance.now()+500;
+    flipViewer(cancel?t.start:Math.abs(t.dx)<8?t.start+180:Math.round(t.angle/180)*180);
+  }
+}
+sheet.addEventListener('pointerdown',e=>{
+  finishTurn(true);
+  const button=e.target.closest('.enlarge');
+  if(!button||!e.isPrimary||e.button!==0)return;
+  ignoreTapUntil=0;
+  const start=Number(button.dataset.angle||0);
+  const t=turn={button,id:e.pointerId,x:e.clientX,y:e.clientY,start,angle:start,dx:0,dy:0};
+  button.setPointerCapture?.(e.pointerId);
+  t.timer=setTimeout(()=>{
+    if(!button.isConnected||turn!==t)return;
+    swipe=null;t.held=true;
+    button.classList.add('turning');
+    cancelAnimationFrame(button.motion);
+    turnTo(button,start+14,0,.97);
+  },320);
+});
+sheet.addEventListener('pointermove',e=>{
+  const t=turn;
+  if(!t||t.id!==e.pointerId)return;
+  t.dx=e.clientX-t.x;t.dy=e.clientY-t.y;
+  if(!t.held){
+    if(Math.hypot(t.dx,t.dy)>9)clearTimeout(t.timer);
+    return;
+  }
+  t.angle=t.start+Math.max(-360,Math.min(360,280*t.dx/t.button.clientWidth));
+  const tilt=Math.max(-22,Math.min(22,-t.dy*.28));
+  turnTo(t.button,t.angle,tilt,.97);
+});
+sheet.addEventListener('pointerup',e=>{
+  const t=turn;
+  if(!t||t.id!==e.pointerId)return;
+  finishTurn();
+  if(!t.held&&e.pointerType!=='touch'&&Math.abs(t.dx)>=49&&Math.abs(t.dx)>Math.abs(t.dy)*1.45){
+    ignoreTapUntil=performance.now()+500;
+    stepCard(t.dx<0?1:-1);
+  }
+});
+for(const name of ['pointercancel','lostpointercapture'])sheet.addEventListener(name,e=>{
+  if(turn?.id===e.pointerId)finishTurn(true);
+});
+sheet.addEventListener('contextmenu',e=>{if(e.target.closest('.enlarge'))e.preventDefault();});
+sheet.addEventListener('click',e=>{
+  if(e.detail&&performance.now()<ignoreTapUntil&&e.target.closest('.enlarge')){
+    e.preventDefault();e.stopPropagation();
+  }
+},true);
 sheet.addEventListener('touchstart',e=>{
   swipe=null;
-  if(!sheet.classList.contains('detail')||e.touches.length!==1||e.target.closest('.plot,select,input,.variants'))return;
+  if(!sheet.classList.contains('detail')||e.touches.length!==1||e.target.closest('.plot,select,input,.variants,.flip'))return;
   const t=e.touches[0];swipe={x:t.clientX,y:t.clientY,card:overlay};
 },{passive:true});
 sheet.addEventListener('touchcancel',()=>swipe=null);

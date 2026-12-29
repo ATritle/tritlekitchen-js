@@ -151,6 +151,8 @@ globalThis.Batch=(()=>{
     const btn=$('#batch-review');
     if(!btn) return;
     const last=items.at(-1);
+    const language=$('#scan-language');
+    if(language)language.disabled=!!last;
     btn.hidden=!last;
     if(last) {
       const n=waiting();

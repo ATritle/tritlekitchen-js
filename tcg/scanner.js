@@ -20,10 +20,10 @@ globalThis.Scanner = (() => {
     const {scale,dx,dy}=Framing.zoom(box);
     return 'translate('+100*dx+'%,'+100*dy+'%) scale('+scale+')';
   }
-  function configure(mode,auto,batch=false) {
+  function configure(mode,auto,batch=false,language='en') {
     if(!active) return;
-    const changed=active.mode!==mode || active.batch!==batch;
-    Object.assign(active,{mode,auto,batch,box:null,current:null});
+    const changed=active.mode!==mode || active.batch!==batch||active.language!==language;
+    Object.assign(active,{mode,auto,batch,language,current:null});
     active.drop.reset();
     active.recent.reset();
     active.foil.reset();
@@ -36,7 +36,7 @@ globalThis.Scanner = (() => {
     video.style.transform=transform(Framing.presets[mode]);
     active.status('waiting');
   }
-  async function start(element,{mode,auto,batch,status,onCapture,canCapture=()=>true}) {
+  async function start(element,{mode,auto,batch,status,onCapture,canCapture=()=>true,language='en'}) {
     stop();
     const token=generation;
     element.style.transform=transform(Framing.presets[mode]);
@@ -59,7 +59,7 @@ globalThis.Scanner = (() => {
     const sample=document.createElement('canvas');
     sample.width=Framing.W; sample.height=Framing.H;
     const ctx=sample.getContext('2d',{willReadFrequently:true});
-    let lastTime=-1,misses=0;
+    let lastTime=-1;
     const matcher=Visual.live(),vote=new Framing.LiveMatch(),drop=new Framing.DropMatch();
     const search=document.createElement('canvas');
     search.width=290;search.height=419;
@@ -75,7 +75,7 @@ globalThis.Scanner = (() => {
     const recent=new HolderFrames.RecentFrames();
     const foil=new CardFinish.Trail();
     active={tracker,status,matcher,drop,recent,foil,side:new Framing.SideMotion()};
-    configure(mode,auto,batch);
+    configure(mode,auto,batch,language);
     // The playback clock can advance even if the camera is repeating its
     // last frame. Where available, count only frames presented by the video.
     let presented=0;
@@ -220,6 +220,7 @@ globalThis.Scanner = (() => {
       attempts++;
       try{
         const match=await rankCard(frame,valid,true,selected?.hits,recent);
+        if(frame.guideOnly&&!match.checked)return;
         if(!valid()||!match.matches.length)return;
         const bounded=active.mode!=='holder'||active.current?.box?.tracked;
         if(!match.learned&&!match.printed&&!match.clear&&!(bounded&&(match.checked||match.plausible||match.energy)))return;
@@ -258,26 +259,24 @@ globalThis.Scanner = (() => {
       if(holder)Framing.drawTray(ctx,element,tracked,false);
       else ctx.drawImage(element,...Framing.viewport(element.videoWidth,element.videoHeight),0,0,w,h);
       const pixels=pixelsForFrame=ctx.getImageData(0,0,w,h).data;
-      const result=holder?Framing.inspectHolder(pixels,!!tracked.tracked):Framing.detect(pixels,'handheld');
+      let result=holder?Framing.inspectHolder(pixels,!!tracked.tracked):Framing.detect(pixels,'handheld');
+      // The preview never follows the detector. If the outer edge blends
+      // into the background, test the fixed guide against the catalog.
+      if(!holder&&!result&&active.auto){
+        ctx.drawImage(element,...Framing.cropRect(element.videoWidth,element.videoHeight,Framing.presets.handheld),0,0,w,h);
+        result=Framing.inspectHolder(ctx.getImageData(0,0,w,h).data);
+        if(result)Object.assign(result,{box:Framing.presets.handheld,guideOnly:true});
+      }
       if(!result||result.uncertain){drop.reset();foil.reset();}
       if(holder&&result?.box)result.box=tracked;
       if(result?.uncertain) {
+        if(!holder)active.current=null;
         // Blur or glare interrupts the hold, but is not proof of card removal.
         resetHold();
         status(tracker.waitingForSwap?'swap':'waiting');
         return;
       }
       active.current=result;
-      if(!holder) {
-        if(result) {
-          misses=0;
-          active.box=result.box;
-          video.style.transform=transform(result.box);
-        } else if(++misses>=3 && active.box) {
-          active.box=null;
-          video.style.transform=transform(Framing.presets.handheld);
-        }
-      }
       if(active.batch && !canCapture()) {
         drop.reset();
         resetHold();
@@ -300,6 +299,13 @@ globalThis.Scanner = (() => {
         if(footer?.id===energy.art.id)energy.print=footer.id;
       }
       const settled=active.auto&&tracker.update(result,at,true);
+      if(active.language!=='en'){
+        if(settled&&(!holder||tracked.tracked)){
+          const frame=grab();
+          if(frame)onCapture(commit(frame));
+        }else status(tracker.waitingForSwap?'swap':result?'steady':'waiting');
+        return;
+      }
       if(holder&&active.auto&&active.batch&&tracked.tracked&&result&&tracker.waitingForSwap&&
         CardFinish.enabled&&CardFinish.opposite(active.finishRecord,sample,at)){
         tracker.previous=null;
@@ -388,7 +394,10 @@ globalThis.Scanner = (() => {
       canvas.panel=box.panel;
       Framing.drawTray(canvas.getContext('2d',{willReadFrequently:true}),video,box);
     }else{
-      const source=active.box?Framing.cropRect(w,h,active.box):Framing.viewport(w,h);
+      const box=active.current?.box;
+      const source=box?Framing.cropRect(w,h,box):Framing.viewport(w,h);
+      canvas.guideOnly=!!active.current?.guideOnly;
+      canvas.tight=!!box;
       canvas.width=Math.round(source[2]);canvas.height=Math.round(source[3]);
       canvas.getContext('2d').drawImage(video,...source,0,0,canvas.width,canvas.height);
     }
@@ -399,9 +408,9 @@ globalThis.Scanner = (() => {
     if(!canvas)return null;
     // Each scan owns a fresh record. A slow result cannot unlock a later card.
     active.finishRecord=null;
-    if(active.batch&&active.mode==='holder')
+    if(active.language==='en'&&active.batch&&active.mode==='holder')
       canvas.printRecord=active.printRecord={next:performance.now()+230};
-    if(active.batch&&active.mode==='holder'&&CardFinish.enabled){
+    if(active.language==='en'&&active.batch&&active.mode==='holder'&&CardFinish.enabled){
       canvas.finishRecord=active.finishRecord={};
       canvas.inspectFinish=true;
       canvas.glint=active.foil.evidence();
@@ -529,6 +538,22 @@ globalThis.Scanner = (() => {
     const job=queue.then(()=>valid()?readImage(input,hits):'');
     queue=job.catch(()=>{});
     return job;
+  }
+  function readSetLine(card,valid){
+    const job=queue.then(async()=>{
+      if(!valid())return '';
+      const worker=await warm();
+      if(!valid())return '';
+      const patch=crop(card,.042,.928,.28,.051,0,2700);
+      try{
+        await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.+-/ '});
+        return (await worker.recognize(patch)).data.text;
+      }finally{
+        patch.width=patch.height=0;
+        await worker.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''});
+      }
+    });
+    return queue=job.catch(()=>'');
   }
   // Compare the artwork when several printings share an OCR name. Normalize
   // each channel independently so that dim holder lighting has less influence.
@@ -687,6 +712,7 @@ globalThis.Scanner = (() => {
         return byArtwork(img,hits);
       // Avoid repeatedly running text recognition on texture or desk clutter.
       if(probe&&tray&&!hits.length&&!active?.current?.box?.tracked)return empty;
+      if(probe&&input.guideOnly)return empty;
       const mark=normalShape&&Printing.symbol(img,hits[0]?.card.set.id);
       if(!photo)img.printedSymbol=mark;
       const text=await read(photo?input:img,valid,hits).catch(()=>'');
@@ -756,5 +782,5 @@ globalThis.Scanner = (() => {
     if(!checked&&input.setHint&&!result.energy&&!result.evidence)Stack.prioritizeSet(matches,input.setHint,text);
     return {matches,checked,learned,evidence:result.evidence};
   }
-  return {start,stop,capture,read,configure,comparePrintings,identify,aligned,lesson,fromThumbnail};
+  return {start,stop,capture,read,readSetLine,configure,comparePrintings,identify,aligned,lesson,fromThumbnail};
 })();
