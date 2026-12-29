@@ -263,20 +263,28 @@ globalThis.VaultImport=(()=>{
     const rare=['rarecandy.com','www.rarecandy.com'].includes(url.hostname);
     const collectr=url.hostname==='app.getcollectr.com';
     if(!rare&&!collectr)return null;
+    if(collectr){
+      const id=url.pathname.match(/^\/showcase\/profile\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\/?$/i);
+      if(id)return {username:id[1].toLowerCase(),source:'collectr',byId:true};
+    }
     const path=rare?/^\/profile\/([a-z0-9_][a-z0-9_.-]{0,63})\/?$/i:
       /^\/showcase\/profile\/(?:@|%40)([a-z0-9_][a-z0-9_.-]{0,63})\/?$/i;
     const username=url.pathname.match(path)?.[1];
     return username?{username,source:rare?'rarecandy':'collectr'}:null;
   }
-  async function profile({username,source},read,progress=()=>true){
+  async function profile({username,source,byId},read,progress=()=>true){
     const showcase=source==='collectr';
     const seen=new Set(),products=new Set(),records=[];
-    let total,loaded=0,cursor=null;
+    let total,loaded=0,cursor=null,handle=username;
     const changed='The public list changed or was incomplete. Try the preview again.';
     do{
-      const page=await read(username,cursor,source);
+      const page=await read(username,cursor,source,byId);
       if(!page?.username||page.username.toLowerCase()!==username.toLowerCase()||
         !Number.isSafeInteger(page.count)||!Array.isArray(page.rows)||page.rows.length>page.count)throw Error(changed);
+      if(showcase&&byId){
+        if(typeof page.handle!=='string'||!page.handle)throw Error(changed);
+        handle=page.handle;
+      }
       total??=page.total;
       if(total>60000)throw Error('This collection is too large for a single import.');
       loaded+=page.count;
@@ -294,7 +302,7 @@ globalThis.VaultImport=(()=>{
     if(!records.length)throw Error('No owned Pokémon singles are visible on this public profile.');
     const headers=['Set','Card Number','Name','Quantity','Language'];
     if(showcase)headers.push('Variant','Condition','Grade','Game');
-    return {headers,records,map:columns(headers).map,source:showcase?'Collectr':'Rare Candy',excluded:loaded-records.length};
+    return {headers,records,map:columns(headers).map,source:showcase?'Collectr':'Rare Candy',handle,excluded:loaded-records.length};
   }
   return {parse,decode,review,variants,plan,fields,limit,profileLink,profile};
 })();

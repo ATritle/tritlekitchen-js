@@ -25,7 +25,7 @@ globalThis.ImportSheet=(()=>{
       <p>Paste a public Rare Candy or Collectr link, or choose a CSV or TSV export from DEX, Collectr or another tracker.</p></div></div>
       <label>Public profile link<input type="url" id="imp-profile" placeholder="https://rarecandy.com/profile/…" autocapitalize="none" autocomplete="off" spellcheck="false"></label>
       ${error}${btn('profile','Preview public collection','primary')}
-      <p id="imp-progress" role="status">Only public Pokémon singles are visible. No login to the other app is needed.</p>
+      <p id="imp-progress" role="status">For Collectr, copy the link from Portfolio Sharing. Both profile IDs and @usernames work. Only public Pokémon singles are included.</p>
       <div class="imp-divider">Or import a file</div>
       <input id="import-file" type="file" hidden accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain">
       ${btn('file',icon('ArrowUp',20)+'Choose a file','secondary')}
@@ -51,7 +51,7 @@ globalThis.ImportSheet=(()=>{
         return true;
       });
       if(!table||session!==s||!progress.isConnected)return;
-      s.table=table;s.file='@'+link.username;s.map=table.map;s.shared=link.source;
+      s.table=table;s.file='@'+table.handle;s.map=table.map;s.shared=link.source;
       build();
     }catch(e){
       if(session!==s||!progress.isConnected)return;

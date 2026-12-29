@@ -17,7 +17,7 @@ globalThis.Account=(()=>{
     snapshot:'Some cards could not be synced. Check your saved entries.',
     storage:'Local storage is unavailable. Keep this page open until sync finishes.',
     profileLink:'Use a public Rare Candy profile or Collectr Showcase link.',
-    collectrPrivate:'Collectr is not showing this portfolio to visitors. Check the link from Portfolio Sharing in a private browser tab.',
+    collectrPrivate:'Collectr shows no public portfolio at this link. Open it in a private tab to check what visitors see. You can still import a file or paste rows below.',
     collectrError:'Could not read this public Showcase. Try again later or use a file.',
     profilePrivate:'That Rare Candy profile is private or unavailable. Check the link and sharing settings.',
     profileError:'Could not read the full public collection. Try again later or use a file.',
@@ -386,6 +386,6 @@ globalThis.Account=(()=>{
   });
   addEventListener('online',flush);
   document.addEventListener('visibilitychange',()=>{if(ready)flush();});
-  return {begin,changed,fits,settingsBlock,profile:(username,cursor,source)=>api('profile',{username,cursor,source}),sales:product=>api('sales',{product}),
+  return {begin,changed,fits,settingsBlock,profile:(username,cursor,source,byId)=>api('profile',{username,cursor,source,byId}),sales:product=>api('sales',{product}),
     get owner(){return uid;},get active(){return ready&&!closed;},flush};
 })();
