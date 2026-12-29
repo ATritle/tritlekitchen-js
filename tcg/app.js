@@ -156,7 +156,7 @@ function number(c) {
 const priceFor=id=>byID.get(id)?.language?byID.get(id).snapshot:state.prices[id]||seedPrices[id]||byID.get(id)?.snapshot||Prints.join(id);
 const quoteFor=(id,key)=>priceFor(id)?.variants[key||preferred(priceFor(id))];
 const owned=id=>state.entries.reduce((n,e)=>n+(e.id===id?e.qty:0),0);
-function tile(c,e,showHeart=false) {
+function tile(c,e,showHeart=false,missing) {
   const held=state.entries.filter(entry=>entry.id===c.id);
   const selected=e?.variant||(held.length===1?held[0].variant:'');
   const p=quoteFor(c.id,selected);
@@ -171,6 +171,7 @@ function tile(c,e,showHeart=false) {
       <span class="cardinfo"><strong>${esc(c.name)}</strong>
       ${!e&&route.page!=='set'?'<small>'+esc(c.set.name)+'</small>':''}
       <small class="print-ref">${displayCode(c.set)?esc(displayCode(c.set))+' ':''}${esc(number(c))}</small>
+      ${missing?missing.map(([,v])=>'<small class="missing-print">'+esc(v.title)+'</small>').join(''):''}
       ${route.q&&c.illustrator?'<small class="artist-credit">'+esc(c.illustrator)+'</small>':''}
       ${e?front?`<small>${count(held.length,'entry','entries')} · ${copyCount(qty)}</small>`:`<small>${esc(variant)}</small><small>${esc(e.condition)}</small>`:''}
       ${front?`<b class="unit">${held.every(v=>quoteFor(v.id,v.variant)?.market!=null)?money(totals(held,state.prices).value)+' total':'—'}</b>`:p?.ask!=null?'<b class="unit">Ask '+money(p.ask)+'</b>':p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(selected)}">${money(p?.market)}</b>`:''}</span>
@@ -178,8 +179,8 @@ function tile(c,e,showHeart=false) {
     </button>${control}${showHeart?heart(c.id,'tileheart'):''}
     </article>`;
 }
-function grid(cards,kind='',hearts=false) {
-  return `<div class="grid ${kind}">${cards.map(c=>tile(c,null,hearts)).join('')}</div>`;
+function grid(cards,kind='',hearts=false,missing) {
+  return `<div class="grid ${kind}">${cards.map(c=>tile(c,null,hearts,missing?.get(c.id))).join('')}</div>`;
 }
 function setRow(s,unique) {
   const n=s.cards.filter(c=>unique.has(c.id)).length;
@@ -236,7 +237,8 @@ function render() {
     const s=bySet.get(route.id);
     prefix=`<div class="sethero">${setLogo(s)}<div>${setTitle(s)}<small>${esc(Binder.era(s))}</small><span class="set-meta">${setDateLabel(s)}</span>
       ${bridge||s.series==='seasonal'?'':'<button class="link scan-set" data-do="scan-set" data-id="'+esc(s.id)+'">'+icon('ScanLine',17)+' Scan this set</button>'}</div>${setMark(s)}${Binder.checklist(s,state.entries)}</div>`+
-      `<div class="segmented">${['All','Owned','Missing'].map(t=>`<button data-do="subset" data-id="${t}" class="${t===(route.subset||'All')?'on':''}">${t}</button>`).join('')}</div>`;
+      `<div class="set-actions"><button data-do="binder-plan" class="link">${icon('Album',17)} Create binder</button></div>
+       <div class="segmented set-subsets">${['All','Owned','Missing','Missing variants'].map(t=>`<button data-do="subset" data-id="${t}" class="${t===(route.subset||'All')?'on':''}">${t}</button>`).join('')}</div>`;
   }
   if (route.page==='collection') {
     const t=totals(state.entries,state.prices);
@@ -282,7 +284,9 @@ function renderContents(){
   else if (p==='wishlist'&&!state.wishlist.length) body=empty('Start a wishlist','Tap a heart on any card to keep it here.','Heart','find','Explore cards');
   else {
     let cards;
-    if (p==='set') cards=bySet.get(route.id).cards.filter(c=>route.subset==='Owned'?owned(c.id):route.subset==='Missing'?!owned(c.id):true);
+    const missing=p==='set'&&route.subset==='Missing variants'?Binder.missing(bySet.get(route.id),state.entries):null;
+    if(missing)cards=bySet.get(route.id).cards.filter(c=>missing.has(c.id));
+    else if (p==='set') cards=bySet.get(route.id).cards.filter(c=>route.subset==='Owned'?owned(c.id):route.subset==='Missing'?!owned(c.id):true);
     else if (p==='results'&&!q) cards=route.ids.map(id=>byID.get(id));
     else if (p==='wishlist') cards=state.wishlist.map(id=>byID.get(id));
     else if(p==='search'&&!q&&route.language&&route.language!=='en')cards=Regional.pool(route.language);
@@ -299,11 +303,16 @@ function renderContents(){
         <span class="link">Review card ${icon('ChevronRight',16)}</span></span></button>`;
       if(cards.length) body+=section('Other possible matches');
     }
-    else body+=`<div class="row controls"><small>${count(cards.length,'card')}</small>${layoutButton()}</div>`;
-    if (!cards.length) body+=p==='results'&&!q?'':noResults;
+    else if(missing){
+      const total=cards.reduce((n,c)=>n+missing.get(c.id).length,0);
+      body+=`<div class="row controls"><small>${count(total,'variant')} missing</small>
+        ${total?'<button class="link" data-do="missing-export">Export CSV</button>':''}${layoutButton()}</div>`;
+    }
+    else body+=`<div class="row controls"><small>${count(cards.length,'card')} </small>${layoutButton()}</div>`;
+    if (!cards.length) body+=missing&&!q?empty('Checklist complete','No catalog variants left to collect.','Check'):p==='results'&&!q?'':noResults;
     else {
       const limit=route.limit||48;
-      body+=grid(cards.slice(0,limit),rows?'rows':'',p==='wishlist'||p==='spotlight'||p==='search'&&!q);
+      body+=grid(cards.slice(0,limit),rows?'rows':'',p==='wishlist'||p==='spotlight'||p==='search'&&!q,missing);
       if (cards.length>limit) body+=`<button class="secondary more" data-do="more">Show more cards</button>`;
     }
   }
@@ -439,14 +448,18 @@ function syncVariants(ctx){
       ctx.copies.push(row);
     }
   }
+  if(ctx.variant&&!choices[ctx.variant]){
+    const match=Object.keys(choices).find(k=>Prints.slot(ctx.id,k)===Prints.slot(ctx.id,ctx.variant));
+    if(match)ctx.variant=match;
+  }
   if(!choices[ctx.variant])ctx.variant=choices[preferred(q)]?preferred(q):ctx.copies[0].variant;
 }
-function detail(id,editing,expanded=false) {
+function detail(id,editing,expanded=false,printing) {
   const existing=state.entries.filter(e=>e.id===id);
   const adding=route.page==='results';
   const copies=adding?[]:existing.map(e=>({...e}));
   const selected=copies.find(e=>keyOf(e)===editing)||copies[0];
-  const ctx=overlay={id,adding,copies,variant:selected?.variant,dirty:false,expanded};
+  const ctx=overlay={id,adding,copies,variant:printing||selected?.variant,dirty:false,expanded};
   if(adding&&route.ids[0]===id&&route.finish)ctx.variant=route.finish;
   syncVariants(ctx);
   // A single scan adds a new copy. Browsing a set shows the actual counts.
@@ -482,6 +495,7 @@ function showDetail() {
     <div class="detail-body"><h2>${esc(c.name)}</h2>
       <button class="link setlink" data-do="set" data-id="${c.set.id}">${esc(c.set.name)} · ${number(c)} ${icon('ChevronRight',15)}</button>${setMeta(c.set)}
       ${c.illustrator?`<button class="link artist-link" data-do="artist" data-id="${esc(c.illustrator)}"><span>Illustrated by ${esc(c.illustrator)}</span>${icon('ChevronRight',15)}</button>`:''}
+      <div id="book-location"></div>
       <section class="variants" aria-labelledby="variant-heading">
         <div class="variant-heading"><h3 id="variant-heading">Variants</h3><span id="entry-status" role="status"></span><small id="variant-total" aria-live="polite"></small></div>
         <div id="variant-list"></div>
@@ -627,6 +641,7 @@ function paintQuote(){
   const {id,loading,failed,variant:key}=overlay,q=priceFor(id);
   const p=q?.variants[key],title=overlay.copies.find(e=>e.variant===key).title;
   paintFinish(byID.get(id),key,title,q);
+  $('#book-location').textContent=MyBinders.find(id,key).map(MyBinders.locationText).join('  •  ');
   const date=p?.updated?dateFormat.format(new Date(p.updated)):null;
   const c=byID.get(id);
   if(c.language){
@@ -818,17 +833,30 @@ async function exportCSV(){
     const c=byID.get(e.id), p=quoteFor(e.id,e.variant);
     records.push([c.set.seriesName,c.set.name,c.unnumbered?'':c.num,c.name,p?.title||e.title,e.condition,e.qty,p?.market==null?'':(p.market/100).toFixed(2),p?.updated||'',e.id,p?.ask==null?'':(p.ask/100).toFixed(2),p?.store||(p?.market!=null?'TCGplayer':'')]);
   }
+  return downloadCSV(records,'A&A Card Vault.csv');
+}
+function exportMissing(){
+  const set=bySet.get(route.id),missing=Binder.missing(set,state.entries);
+  let cards=set.cards.filter(c=>missing.has(c.id));
+  if(route.q?.trim())cards=search(route.q.trim(),cards);
+  const records=[['Set','Number','Name','Missing variant','Card ID','Variant ID','Language']];
+  for(const c of cards)for(const [key,v] of missing.get(c.id)){
+    records.push([set.name,number(c),c.name,v.title,c.id,key,c.language||'en']);
+  }
+  return downloadCSV(records,set.id+'-missing-variants.csv');
+}
+async function downloadCSV(records,filename){
   const csv='\uFEFF'+records.map(row=>row.map(v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');
   if(bridge) {
     try{await bridge.postMessage({action:'share',data:csv});}catch{notify('Could not export collection',true);}
   } else {
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-    a.download='A&A Card Vault.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    a.download=filename; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   }
 }
 // Keep the sound and flash together in the view that initiated the scan.
-function flashScan(target,confirmed){
+function flashScan(target,confirmed,fresh=false){
   if(!target?.isConnected||document.hidden)return;
   clearTimeout(target.flashTimer);
   const effect=confirmed?'scan-confirmed':'scan-review';
@@ -838,11 +866,12 @@ function flashScan(target,confirmed){
     target.classList.remove('scan-confirmed','scan-review');
     void target.offsetWidth;
   }
+  target.classList.toggle('scan-new',confirmed&&fresh);
   target.classList.add(effect);
-  target.flashTimer=setTimeout(()=>target.classList.remove(effect),confirmed?540:900);
+  target.flashTimer=setTimeout(()=>target.classList.remove(effect,'scan-new'),confirmed?540:900);
   ScanSound.play(confirmed?'match':'review');
 }
-function flashMatch(target){flashScan(target,true);}
+function flashMatch(target,fresh=false){flashScan(target,true,fresh);}
 function scanStatus(status) {
   const view=$('#viewfinder');
   if(!view || !$('#scan-status'))return;
@@ -915,6 +944,7 @@ async function regionalPhoto(file){
 function scan(resume=false,preferredSet=resume?scanHint:null) {
   ScanSound.prepare();
   if(!resume && Batch.hasItems()) {Batch.review();return;}
+  Batch.prepare();
   scanHint=preferredSet;
   closeSheet();
   if (bridge) { readCard('camera');return; }
@@ -989,7 +1019,10 @@ async function readCard(source,input) {
       if(pick.variant!=='unknown')finish=pick.variant;
     }
     navigate({page:'results',language:input?.language==='auto'?undefined:input?.language,ids:matches.map(c=>c.id),example,finish});
-    if(checked&&matches.length)flashMatch($('#page'));
+    if(checked&&matches.length){
+      const verdict=Binder.tracker(state.entries).record({id:matches[0].id,variant:finish,confirmed:true,qty:1});
+      flashMatch($('#page'),verdict.fresh);
+    }
     else if(matches.length&&!bridge)flashScan($('#page'),false);
     if (matches.length) refresh([matches[0].id],false);
   } catch {
@@ -1020,6 +1053,7 @@ document.addEventListener('click',event=>{
     case 'learn-confirm':showLearning(!HolderLearning.clear());break;
     case 'retry-camera':scan(true);break;
     case 'import':ImportSheet.start();break;
+    case 'missing-export':exportMissing();break;
     case 'export':exportCSV();break;
     case 'find':navigate({page:'search',language:$('#viewfinder')&&scanLanguage()!=='auto'?scanLanguage():undefined});$('#query').focus();break;
     case 'search-mode':

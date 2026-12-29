@@ -17,6 +17,32 @@ globalThis.Batch=(()=>{
   let batchID=null,saveError=false;
   const missingPhotos=new Set();
   const deferredFeedback=new WeakMap();
+  const verdicts=new WeakMap(),selected=new Set();
+  let tally,reference,reviewOnly=false,bulk=false,undo=[],message='';
+  const needsCheck=i=>!i.pending&&(!i.confirmed||!i.id||i.variant==='unknown'||verdicts.get(i)?.label==='Uncertain');
+  // Prepare once before the camera starts. Rebuild in capture order when
+  // opening review or editing. No inventory or page walks in Scanner.
+  function prepare(){
+    reference=state.entries;
+    tally=Binder.tracker(reference);
+    MyBinders.index();
+    for(const i of items)if(!i.pending)verdicts.set(i,tally.record(i));
+  }
+  function location(i){
+    if(!i.confirmed||!i.id)return '';
+    const first=MyBinders.find(i.id,verdicts.get(i)?.finish)[0];
+    return first?MyBinders.locationText(first):'';
+  }
+  function report(i){
+    const v=verdicts.get(i);
+    if(!v||i.pending)return '';
+    const reason=!i.id?'Find a match':!i.confirmed?'Check match':i.variant==='unknown'?'Check finish':
+      v.label==='Uncertain'?'Verify variant':'';
+    const stats=[reason,v.owned&&v.owned+' owned',v.earlier&&v.earlier+' earlier in batch',
+      v.fresh&&i.qty>1&&v.finish&&count(i.qty-1,'extra')].filter(Boolean);
+    const where=location(i);
+    return `<span class="scan-verdict ${v.fresh?'fresh':reason?'uncertain':''}">${v.label}</span>${stats.length?' · '+stats.join(' · '):''}${where?'<small>'+esc(where)+'</small>':''}`;
+  }
   function signal(item,guide){
     if(!guide?.isConnected||!current(item)||saveError)return;
     // A device short on local storage can finish identification before
@@ -24,7 +50,7 @@ globalThis.Batch=(()=>{
     if(missingPhotos.has(item)){deferredFeedback.set(item,guide);return;}
     const needsReview=item.variant==='unknown'&&Object.values(Prints.options(item.id)||{}).some(
       v=>v.logo||v.foil==='pokeball'||v.foil==='masterball');
-    if(item.id&&item.confirmed&&!needsReview)flashMatch(guide);
+    if(item.id&&item.confirmed&&!needsReview)flashMatch(guide,verdicts.get(item)?.fresh);
     else flashScan(guide,false);
   }
   function saved() {return !saveError&&!missingPhotos.size;}
@@ -69,6 +95,8 @@ globalThis.Batch=(()=>{
     catch{if(!committed){saveError=true;review();return false;}}
     Drafts.remove(batchID,keys);
     items.length=0;
+    selected.clear();undo=[];message='';reviewOnly=bulk=false;
+    tally=reference=null;
     batchID=null;
     saveError=false;
     missingPhotos.clear();
@@ -113,6 +141,7 @@ globalThis.Batch=(()=>{
       if(!byID.has(item.id))item.id=undefined;
       items.push(item);
     }
+    prepare();
     await Promise.all(items.map(async item=>{item.thumb=await Drafts.photo(batchID,item.key);}));
     for(const item of items)if(item.pending)recover(item);
   }
@@ -133,7 +162,7 @@ globalThis.Batch=(()=>{
   // draft. The existing account sync carries the selected variant.
   const origins={stamp:'Logo detected',catalog:'Only finish listed',code:'Set code',reflection:'Reflections',review:'Check finish'};
   function estimate(item){
-    if(!Stack.holoOnly(item.id)&&(!item.inspectFinish||!item.id||item.finishSource==='manual'))return;
+    if(!Stack.holoOnly(item.id)&&(!item.inspectFinish||!item.id||['manual','bulk'].includes(item.finishSource)))return;
     const pick=CardFinish.decide(item.id,priceFor(item.id),item.finishEvidence);
     item.variant=pick.variant;
     item.title=pick.title;
@@ -159,7 +188,9 @@ globalThis.Batch=(()=>{
       const n=waiting();
       const finish=last.finishSource?(last.variant==='unknown'?finishNote(last):last.title):'';
       const info=last.id?[last.autoLanguage&&(Regional.labels[languageOf(last)]||'EN'),byID.get(last.id).name,last.confirmed?finish:'Check match'].filter(Boolean).join(' · '):'Match needed';
-      btn.innerHTML=`${last.thumb?`<img src="${last.thumb}" alt="">`:icon("Layers3")}<span>${count(items.length,'scan')}<small>${n?n+' processing':esc(info)}</small></span>
+      const v=verdicts.get(last),where=!n&&location(last);
+      const label=!n&&v?`<em>${v.label}</em>`:'';
+      btn.innerHTML=`${last.thumb?`<img src="${last.thumb}" alt="">`:icon("Layers3")}<span>${count(items.length,'scan')} ${label}<small>${n?n+' processing':esc(info)}</small>${where?'<small>'+esc(where)+'</small>':''}</span>
       <b>Review ${icon('ChevronRight',17)}</b>`;
     }
     const toggle=$('#batch-mode');
@@ -177,7 +208,10 @@ globalThis.Batch=(()=>{
     if(!current(item))return;
     controls();
     const row=$('#scan-'+item.key);
-    if(row) row.outerHTML=reviewRow(item);
+    if(row){
+      row.outerHTML=reviewRow(item);
+      refreshReview();
+    }
     footer();
   }
   function requestPrice(item) {
@@ -187,10 +221,13 @@ globalThis.Batch=(()=>{
     fetchPrice(id).catch(()=>{}).finally(()=>{
       if(!current(item)||id!==item.id)return;
       item.pricing=false;
-      if(item.inspectFinish&&item.finishSource!=='manual'){
+      if(item.inspectFinish&&!['manual','bulk'].includes(item.finishSource)){
         const prior=item.variant;
         estimate(item);
-        if(item.variant!==prior)checkpoint();
+        if(item.variant!==prior){
+          checkpoint();
+          prepare();
+        }
       }
       update(item);
     });
@@ -211,6 +248,8 @@ globalThis.Batch=(()=>{
     item.id=item.candidates[0];
     item.confirmed=confirmed;
     estimate(item);
+    if(!tally||reference!==state.entries)prepare();
+    else verdicts.set(item,tally.record(item));
     checkpoint();
     requestPrice(item);
     update(item);
@@ -262,6 +301,9 @@ globalThis.Batch=(()=>{
     const meta=c?esc([item.autoLanguage&&!c.language&&'English',displayCode(c.set),number(c),c.set.name].filter(Boolean).join(' · ')):pending?'You can keep scanning':'Search by name or number';
     const action=pending?'':`data-do="batch-match" data-id="${key}"`;
     return `<article class="batch-row" id="scan-${key}" data-key="${key}">
+      <div class="row scan-class"><div class="scan-report">${report(item)}</div>
+        ${bulk&&c&&!pending?`<label class="pick-scan"><input type="checkbox" aria-label="Select scan ${key}" data-select="${key}" ${selected.has(key)?'checked':''}> Select</label>`:''}
+      </div>
       <div class="row"><button ${action} class="batch-match" ${pending?'disabled':''}>
         ${thumb?`<img class="shot" src="${thumb}" alt="Your scan">`:'' }
         ${c?cardImage(c):''}
@@ -295,7 +337,7 @@ globalThis.Batch=(()=>{
     const status=readOnly?'Collection storage unavailable':loading?'Reading '+count(loading,'scan')+'…':unresolved?'Match or remove '+count(unresolved,'scan'):
       (priced?money(amount)+' market value':'No market quotes')+(priced<qty()?' · '+(qty()-priced)+' without market quotes':'');
     const review=checks&&!loading&&!unresolved?` · <button data-do="batch-finish">Check ${count(checks,'finish','finishes')}</button>`:'';
-    target.innerHTML=`<p role="status">${status}${review}</p>`+primary('batch-save','Add '+count(qty(),'card')+' to collection','Layers3');
+    target.innerHTML=`<p role="status">${status}${review}</p>`+primary('batch-save',(reviewOnly?'Add all ':'Add ')+count(qty(),'card')+' to collection','Layers3');
     target.querySelector('[data-do=batch-save]').disabled=!!(readOnly||loading||unresolved||!items.length);
   }
   function review(y=0) {
@@ -303,16 +345,101 @@ globalThis.Batch=(()=>{
     editing=null;
     lesson=null;
     if(!items.length) {closeSheet();return;}
+    prepare();
     openSheet(titlebar('Review batch')+`<div class="batch-body">
       <div class="row batch-tools"><button class="link" data-do="batch-more">${icon('ScanLine',17)}Scan more</button>
         <button class="link" data-do="batch-clear">Discard batch</button></div>
       <small id="draft-note"></small><button class="link" id="draft-retry" data-do="batch-retry" hidden>Retry autosave</button>
+      <div class="row review-tools"><button class="chip" data-do="batch-filter" aria-pressed="${reviewOnly}"></button>
+        <button class="chip" data-do="batch-bulk" aria-pressed="${bulk}">${bulk?'Done':'Bulk edit'}</button></div>
+      <div id="bulk-panel" ${bulk?'':'hidden'}>
+        <div class="row"><button class="link" data-do="batch-select">Select visible</button><small id="selected-count"></small></div>
+        <div class="bulk-fields">
+          <select aria-label="Bulk condition" id="bulk-condition"><option value="">Keep condition</option>
+            ${conditions.map(c=>`<option>${c}</option>`).join('')}</select>
+          <select aria-label="Bulk variant" id="bulk-variant"><option value="">Keep variant</option>
+            <option value="normal">Normal</option><option value="holofoil">Holofoil</option><option value="reverse-holofoil">Reverse holofoil</option></select>
+        </div>
+        <small>Skips incompatible variants and individual edits.</small>
+        <button class="secondary" data-do="batch-apply" disabled>Apply to selected</button>
+      </div>
+      <div id="bulk-result" role="status"><span>${esc(message)}</span>${undo.length?'<button class="link" data-do="batch-undo">Undo</button>':''}</div>
+      <p class="note" id="review-empty" hidden>No scans need review. Turn off Review only to see the whole batch.</p>
       <div id="batch-list">${items.map(reviewRow).join('')}</div></div>
       <div class="savebar" id="batch-footer"></div>`,{kind:'batch-sheet'});
+    refreshReview();
     saveStatus();
     for(const i of items)if(i.id&&!i.pricing&&!priceFor(i.id))requestPrice(i);
     footer();
     sheet.scrollTop=y;
+  }
+  function refreshReview(){
+    if(!$('#batch-list'))return;
+    let checks=0;
+    for(const i of items){
+      const row=$('#scan-'+i.key);
+      if(!row)continue;
+      const show=needsCheck(i);
+      if(show)checks++;
+      row.hidden=reviewOnly&&!show;
+      if(row.hidden)selected.delete(i.key);
+      const box=row.querySelector('[data-select]');
+      if(box)box.checked=selected.has(i.key);
+      const tag=row.querySelector('.scan-report'),html=report(i);
+      if(tag.innerHTML!==html)tag.innerHTML=html;
+    }
+    $('#review-empty').hidden=!reviewOnly||!!checks;
+    sheet.querySelector('[data-do=batch-filter]').textContent='Review only · '+checks;
+    bulkCount();
+  }
+  const selectable=()=>items.filter(i=>i.id&&!i.pending&&(!reviewOnly||needsCheck(i)));
+  function bulkCount(){
+    if(!bulk||!$('#bulk-panel'))return;
+    $('#selected-count').textContent=selected.size+' selected';
+    sheet.querySelector('[data-do=batch-select]').textContent=selected.size&&selected.size===selectable().length?'Clear selection':'Select visible';
+    sheet.querySelector('[data-do=batch-apply]').disabled=!selected.size||!($('#bulk-condition').value||$('#bulk-variant').value);
+  }
+  function editMany(){
+    const variant=$('#bulk-variant').value,condition=$('#bulk-condition').value;
+    const changes=[];
+    let skipped=0;
+    for(const i of selectable()){
+      if(!selected.has(i.key))continue;
+      const before={};
+      let skip=false;
+      if(condition&&condition!==i.condition){
+        if(i.manualCondition)skip=true;
+        else {before.condition=i.condition;i.condition=condition;}
+      }
+      if(variant){
+        const options=Binder.plan(byID.get(i.id));
+        // Do not turn a general preset into a stamp or another special print.
+        const target=Object.keys(options).find(k=>Prints.alias(k)===variant);
+        if(i.finishSource==='manual'||!target||!i.confirmed)skip=true;
+        else {
+          const key=Object.keys(Binder.variants(i.id,priceFor(i.id))).find(k=>Prints.alias(k)===variant)||target;
+          Object.assign(before,{variant:i.variant,title:i.title,finishSource:i.finishSource,finishEvidence:i.finishEvidence});
+          Object.assign(i,{variant:key,title:options[target].title,finishSource:'bulk',finishEvidence:undefined});
+        }
+      }
+      if(skip)skipped++;
+      if(Object.keys(before).length)changes.push({i,before});
+    }
+    if(changes.length){undo=changes;checkpoint();}
+    message=count(changes.length,'scan')+' updated'+(skipped?' · '+skipped+' with skipped edits':'');
+    selected.clear();
+    review(sheet.scrollTop);
+  }
+  function undoMany(){
+    for(const {i,before} of undo)if(current(i))Object.assign(i,before);
+    undo=[];message='Bulk edit undone';selected.clear();checkpoint();review(sheet.scrollTop);
+  }
+  // A later single-row correction always wins, including after an undo.
+  function protect(i,field){
+    const change=undo.find(c=>c.i===i);
+    if(!change)return;
+    if(field==='condition')delete change.before.condition;
+    else for(const k of ['variant','title','finishSource','finishEvidence'])delete change.before[k];
   }
   function choices() {
     const query=$('#batch-query').value.trim();
@@ -388,18 +515,28 @@ globalThis.Batch=(()=>{
   sheet.addEventListener('change',e=>{if(e.target.id==='match-language')choices();});
   sheet.addEventListener('input',e=>{if(e.target.id==='batch-query') choices();});
   function chooseFinish(item,key,title){
+    protect(item,'variant');
     item.variant=key;
     item.title=title;
     item.finishSource='manual';
     delete item.finishEvidence;
+    prepare();
     checkpoint();
     update(item);
   }
   sheet.addEventListener('change',e=>{
+    if(e.target.dataset.select){
+      const key=Number(e.target.dataset.select);
+      if(e.target.checked)selected.add(key);else selected.delete(key);
+      return bulkCount();
+    }
+    if(e.target.id==='bulk-condition'||e.target.id==='bulk-variant')return bulkCount();
     const field=e.target.dataset.field;
     if(!field)return;
     const item=items.find(x=>x.key===+e.target.closest('.batch-row').dataset.key);
     if(field==='variant')return chooseFinish(item,e.target.value,e.target.selectedOptions[0].text);
+    protect(item,field);
+    if(field==='condition')item.manualCondition=true;
     item[field]=e.target.value;
     checkpoint();
     update(item);
@@ -410,6 +547,19 @@ globalThis.Batch=(()=>{
     const {do:action,id}=b.dataset;
     const item=items.find(x=>x.key===+id);
     switch(action) {
+      case 'batch-filter':
+        reviewOnly=!reviewOnly;selected.clear();b.setAttribute('aria-pressed',String(reviewOnly));
+        refreshReview();footer();break;
+      case 'batch-bulk':
+        bulk=!bulk;selected.clear();review(sheet.scrollTop);break;
+      case 'batch-select':{
+        const list=selectable(),all=selected.size===list.length;
+        selected.clear();
+        if(!all)for(const i of list)selected.add(i.key);
+        refreshReview();break;
+      }
+      case 'batch-apply':editMany();break;
+      case 'batch-undo':undoMany();break;
       case 'batch-toggle':state.batchScan=!enabled();cameraPreferences();save();break;
       case 'batch-review':case 'batch-keep':review();break;
       case 'batch-more':scan(true);break;
@@ -441,11 +591,13 @@ globalThis.Batch=(()=>{
         checkpoint();
         if(!saveError)Drafts.remove(batchID,[item.key]);
         if(route.page==='home')renderKeepingScroll();
-        $('#scan-'+id).remove();footer();break;
+        selected.delete(item.key);undo=undo.filter(c=>c.i!==item);
+        $('#scan-'+id).remove();prepare();refreshReview();footer();break;
       case 'batch-match':change(item);break;
       case 'batch-back':review(reviewY);break;
       case 'batch-pick':
         if(editing.id!==id) {
+          protect(editing,'variant');
           correct(editing,id);
           editing.id=id;
           editing.language=byID.get(id).language||'en';
@@ -463,9 +615,9 @@ globalThis.Batch=(()=>{
         editing.confirmed=true;
         checkpoint();
         review(reviewY);break;
-      case 'batch-plus':item.qty++;checkpoint();update(item);break;
-      case 'batch-minus':item.qty=Math.max(1,item.qty-1);checkpoint();update(item);break;
+      case 'batch-plus':item.qty++;prepare();checkpoint();update(item);break;
+      case 'batch-minus':item.qty=Math.max(1,item.qty-1);prepare();checkpoint();update(item);break;
     }
   });
-  return {language:()=>items.at(-1)?.autoLanguage?'auto':items.length?languageOf(items.at(-1)):null,enabled,controls,hasRoom,capture,native,nativeScan,restore,saved,resumeButton,review,dismiss,hasItems:()=>items.length>0};
+  return {prepare,language:()=>items.at(-1)?.autoLanguage?'auto':items.length?languageOf(items.at(-1)):null,enabled,controls,hasRoom,capture,native,nativeScan,restore,saved,resumeButton,review,dismiss,hasItems:()=>items.length>0};
 })();

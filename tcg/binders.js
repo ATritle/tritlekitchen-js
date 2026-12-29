@@ -1,19 +1,53 @@
 'use strict';
 // Pockets point at catalog IDs. Only the inventory defines what is owned.
 globalThis.MyBinders=(()=>{
-  const blank=()=>Array(9).fill(null);
+  const themes={sapphire:'Sapphire',ember:'Ember',jade:'Jade',orchid:'Orchid',graphite:'Graphite',gold:'Gold'};
+  const themeOf=b=>Object.hasOwn(themes,b?.theme)?b.theme:'sapphire';
+  const blank=(size=9)=>Array(size).fill(null);
+  const idOf=p=>p?.id||p;
+  const titleOf=p=>p?.variant?(Binder.options(p.id)[p.variant]?.title||Stack.label(p.variant)):'';
+  const quantity=(held,p)=>held.qty(idOf(p),p?.variant);
+  // Freeze the ordered slots on creation so later catalog edits cannot move cards.
+  function layout(set,mode,size){
+    const pages=[blank(size)];
+    let pos=0;
+    function place(p){
+      if(pos===size){pages.push(blank(size));pos=0;}
+      pages.at(-1)[pos++]=p;
+    }
+    if(set&&mode!=='blank')for(const c of set.cards){
+      const keys=mode==='master'?Object.keys(Binder.plan(c)):[];
+      if(!keys.length)place(c.id);
+      else for(const variant of keys)place(variant?{id:c.id,variant}:c.id);
+    }
+    return pages;
+  }
+  let cachedBooks,locations;
+  function index(){
+    if(cachedBooks===state.binders&&locations)return;
+    locations=new Map();
+    cachedBooks=state.binders;
+    for(const b of books())b.pages.forEach((page,i)=>page.forEach((p,j)=>{
+      if(!p)return;
+      const key=idOf(p)+'/'+(p.variant||'');
+      if(!locations.has(key))locations.set(key,[]);
+      locations.get(key).push({book:b.name,page:i+1,pocket:j+1});
+    }));
+  }
+  function find(id,variant){
+    index();
+    const exact=variant?locations.get(id+'/'+Prints.slot(id,variant)):null;
+    return [...(exact||[]),...(locations.get(id+'/')||[])];
+  }
+  const locationText=l=>l.book+' · Page '+l.page+' · Pocket '+l.pocket;
   const books=()=>state.binders||[];
   const current=()=>books().find(b=>b.id===state.binderView?.id)||books()[0];
   const pageOf=b=>b&&b.id===state.binderView?.id?Math.max(0,Math.min(state.binderView.page||0,b.pages.length-1)):0;
-  const fresh=name=>({id:crypto.randomUUID(),name,pages:[blank()]});
-  const holdings=()=>{
-    const qty=new Map();
-    for(const e of state.entries)qty.set(e.id,(qty.get(e.id)||0)+e.qty);
-    return qty;
-  };
+  const fresh=(name,size=9,theme='sapphire',set,mode)=>({id:crypto.randomUUID(),name,size,theme,pages:layout(set,mode,size)});
+  const holdings=()=>Binder.inventory(state.entries).cards;
   let saving=false,slot=0,limit=36;
   function header(){
-    return books().length?'<button class="link new-book" data-do="binder-new">'+icon('Plus',17)+' New binder</button>':'';
+    return books().length?'<button class="link new-book" data-do="binder-new" aria-label="New binder">'+icon('Plus',17)+' New<span> binder</span></button>':'';
   }
   function status(n){
     return n?'Owned'+(n>1?' ×'+n:''):'Not owned';
@@ -23,34 +57,40 @@ globalThis.MyBinders=(()=>{
   }
   function view(){
     const book=current(),page=pageOf(book),total=book?.pages.length||1;
-    const pockets=book?.pages[page]||blank(),qty=holdings();
-    const used=pockets.filter(Boolean).length,have=pockets.filter(id=>qty.get(id)>0).length;
+    const pockets=book?.pages[page]||blank(),held=Binder.inventory(state.entries),size=pockets.length;
+    const columns=size===4?2:size===9?3:4;
+    const used=pockets.filter(Boolean).length,have=pockets.filter(p=>quantity(held,p)>0).length;
     const name=book?`<button data-do="binder-list" class="book-choice" aria-label="Switch binder, ${esc(book.name)}"><strong>${esc(book.name)}</strong>${icon('ChevronDown',19)}</button>`:
       '<strong>My first binder</strong>';
     return `<section class="binder-view" aria-label="Card binder">
       <div class="book-head"><div>${name}
-        <small>${used?`${have} of ${used} owned · ${9-used} empty`:'Tap a pocket to choose a card'}</small></div>
+        <small>${used?`${have} of ${used} owned · ${size-used} empty`:'Tap a pocket to choose a card'}</small></div>
         ${book?round('binder-edit','Edit binder','Pencil'):'<button class="link save-book" data-do="binder-new">Save binder</button>'}
       </div>
-      <div class="binder-page" aria-label="Page ${page+1} of ${total}">
+      <div class="binder-page" data-theme="${themeOf(book)}" data-size="${size}" style="--cols:${columns}" aria-label="Page ${page+1} of ${total}">
         <div class="binding" aria-hidden="true"><i></i><i></i><i></i></div>
-        ${pockets.map((id,i)=>{
-          const card=byID.get(id),n=qty.get(id)||0;
-          const label=card?[card.name,card.set.name,number(card),status(n)].join(', '):id?'Unavailable card':'Add a card';
+        ${pockets.map((p,i)=>{
+          const id=idOf(p),card=byID.get(id),n=quantity(held,p),title=titleOf(p);
+          const mark=title?'<span class="planned-mark">'+Binder.badges([{id,variant:p.variant,title}])+'</span>':'';
+          const label=card?[card.name,card.set.name,number(card),title,status(n)].filter(Boolean).join(', '):id?'Unavailable card':'Add a card';
           return `<button class="pocket ${id?'filled':''}" data-do="binder-slot" data-id="${i}" aria-label="Pocket ${i+1}, ${esc(label)}">
-            ${card?cardImage(card)+badgeFor(n,true):id?'<span>Unavailable</span>':`<span class="slot-number">${i+1}</span><span class="slot-plus">${icon('Plus',21)}</span>`}
+            ${card?cardImage(card)+mark+badgeFor(n,true):id?'<span>Unavailable</span>':`<span class="slot-number">${i+1}</span><span class="slot-plus">${icon('Plus',21)}</span>`}
           </button>`;
         }).join('')}
       </div>
       <div class="book-pages">
         <button data-do="binder-prev" aria-label="Previous page" ${page===0?'disabled':''}>${icon('ChevronLeft',20)}</button>
-        <span aria-live="polite">Page ${page+1} <small>of ${total}</small></span>
+        <label class="jump-page">Page ${page+1} <small>of ${total}</small>${total>1?icon('ChevronDown',14)+
+          '<select id="jump-page" aria-label="Go to binder page">'+book.pages.map((_,i)=>`<option value="${i}" ${page===i?'selected':''}>Page ${i+1}</option>`).join('')+'</select>':''}</label>
         <button data-do="binder-next" aria-label="Next page" ${page+1===total?'disabled':''}>${icon('ChevronRight',20)}</button>
         <button data-do="binder-add-page" class="link">${icon('Plus',17)} Add page</button>
       </div>
       <p class="note binder-help">${book?'Pages save automatically. ':''}Adding a card here won’t change your owned count.</p>
     </section>`;
   }
+  document.addEventListener('change',e=>{
+    if(e.target.id==='jump-page'&&!saving)show(current(),Number(e.target.value));
+  });
   function show(book,page){
     if(state.binderView?.id!==book?.id||state.binderView?.page!==page){
       state.binderView={id:book?.id,page};
@@ -68,6 +108,7 @@ globalThis.MyBinders=(()=>{
     const view={id:book?.id,page};
     const task=writes.then(async()=>{
       if(readOnly||!Account.active)throw Error('Storage unavailable');
+      if(!Account.fits(state.entries,list))throw Error('Capacity');
       await writeState({...state,binders:list,binderView:view});
       state.binders=list;
       state.binderView=view;
@@ -77,8 +118,9 @@ globalThis.MyBinders=(()=>{
     try{
       await task;
       if(route.page==='binders')show(book,page);
-    }catch{
-      const warning='Couldn’t save the binder. Check device storage and try again.';
+      else if(route.page==='set')navigate({page:'binders',tab:'binders'});
+    }catch(e){
+      const warning=e.message==='Capacity'?'This layout exceeds account storage. Try a smaller set or fewer pages.':'Couldn’t save the binder. Check device storage and try again.';
       if(sheet.open&&sheet.querySelector('.book-error'))sheet.querySelector('.book-error').textContent=warning;
       else notify(warning,true);
     }finally{saving=false;}
@@ -88,31 +130,63 @@ globalThis.MyBinders=(()=>{
     return commit(list,book,page);
   }
   function choose(){
-    const qty=holdings();
+    const held=Binder.inventory(state.entries);
     openSheet(titlebar('My Binders')+`<div class="book-dialog book-list">${books().map(b=>{
-      const ids=b.pages.flat().filter(Boolean),cover=byID.get(ids[0]),selected=b===current();
+      const ids=b.pages.flat().filter(Boolean),cover=byID.get(idOf(ids[0])),selected=b===current();
       return `<button data-do="binder-select" data-id="${esc(b.id)}" aria-pressed="${selected}">
         ${cover?cardImage(cover):icon('Album',28)}
-        <span><strong>${esc(b.name)}</strong><small>${count(b.pages.length,'page')} · ${ids.filter(id=>qty.get(id)>0).length} of ${ids.length} owned</small></span>
+        <span><strong><i class="theme-dot" data-theme="${themeOf(b)}"></i>${esc(b.name)}</strong><small>${b.size||9} pocket · ${count(b.pages.length,'page')} · ${ids.filter(p=>quantity(held,p)>0).length} of ${ids.length} owned</small></span>
         ${selected?icon('Check',20):icon('ChevronRight',18)}</button>`;
     }).join('')}${primary('binder-new','New binder','Plus')}</div>`);
   }
   const error='<p class="book-error" role="alert"></p>';
-  function edit(book){
+  function edit(book,preset){
     const title=book?'Edit binder':'New binder';
+    const sizes=[4,9,12,16];
+    const picks=(name,items,chosen)=>items.map(([key,label])=>`<label data-theme="${name==='theme'?key:''}">
+      <input type="radio" name="${name}" value="${key}" ${chosen===key?'checked':''}>
+      <span>${label}</span></label>`).join('');
     openSheet(titlebar(title)+`<form id="book-form" class="book-dialog">
-      <label>Binder name<input id="book-name" type="text" autocomplete="off" maxlength="64" required placeholder="e.g. Favorite Pokémon" value="${esc(book?.name||'')}"></label>
+      <label>Binder name<input id="book-name" type="text" autocomplete="off" maxlength="64" required placeholder="e.g. Favorite Pokémon" value="${esc(book?.name||preset?.name||'')}"></label>
+      ${book?'':`<fieldset><legend>Pockets per page</legend>
+        <div class="book-picks sizes">${picks('size',sizes.map((n,i)=>[n,n+'<small>'+['2 × 2','3 × 3','4 × 3','4 × 4'][i]+'</small>']),9)}</div></fieldset>`}
+      <fieldset><legend>Color theme</legend><div class="book-picks colors">${picks('theme',Object.entries(themes),themeOf(book))}</div></fieldset>
+      ${book?'':`<label>Layout<select id="book-mode">
+        <option value="blank">Blank pages</option>
+        <option value="number" ${preset?'selected':''}>One pocket per card number</option>
+        <option value="master">One pocket per variant</option>
+      </select></label><label id="book-source" hidden>Set<select id="book-set"></select></label>
+      <p class="note" id="book-summary" role="status"></p>`}
       ${error}<button type="submit" class="primary">Save binder</button>
       ${book?.pages.length>1?`<button type="button" class="book-danger" data-do="binder-drop-page">Delete page ${pageOf(book)+1}</button>`:''}
       ${book?'<button type="button" class="book-danger" data-do="binder-drop">Delete binder</button>':''}
     </form>`);
-    const input=$('#book-name');
-    input.focus();input.select();
-    $('#book-form').onsubmit=e=>{
+    const input=$('#book-name'),form=$('#book-form');
+    const size=()=>Number(form.elements.size.value);
+    if(!book){
+      const mode=$('#book-mode'),source=$('#book-set');
+      let suggested=input.value;
+      form.onchange=()=>{
+        const blank=mode.value==='blank';
+        $('#book-source').hidden=blank;
+        if(!blank&&!source.options.length){
+          source.innerHTML=sets.concat(Regional.sets).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>
+            `<option value="${esc(s.id)}">${esc(s.name)}${displayCode(s)?' · '+esc(displayCode(s)):''}</option>`).join('');
+          if(preset)source.value=preset.id;
+        }
+        const set=blank?null:bySet.get(source.value);
+        if(!input.value.trim()||input.value===suggested)input.value=suggested=(set?.name||'').slice(0,64);
+        const pages=layout(set,mode.value,size());
+        $('#book-summary').textContent=blank?'Choose cards from any set. Add pages anytime.':
+          count(pages.length,'page')+' · '+count(pages.flat().filter(Boolean).length,'reserved pocket')+'. Your owned counts stay the same.';
+      };
+      form.onchange();
+    }
+    form.onsubmit=e=>{
       e.preventDefault();
-      const name=input.value.trim();
+      const name=input.value.trim(),theme=form.elements.theme.value;
       if(!name){sheet.querySelector('.book-error').textContent='Enter a name for this binder.';return;}
-      store(book?{...book,name}:fresh(name),pageOf(book));
+      store(book?{...book,name,theme}:fresh(name,size(),theme,bySet.get($('#book-set').value),$('#book-mode').value),pageOf(book));
     };
   }
   function confirmDrop(pageOnly){
@@ -125,12 +199,12 @@ globalThis.MyBinders=(()=>{
   }
   function pocket(i){
     slot=i;
-    const book=current(),id=book?.pages[pageOf(book)][i];
+    const book=current(),p=book?.pages[pageOf(book)][i],id=idOf(p);
     if(!id)return picker();
     const card=byID.get(id);
     openSheet(titlebar('Pocket '+(i+1))+`<div class="book-dialog">
       ${card?`<div class="pocket-detail">${cardImage(card,true)}<div><h2>${esc(card.name)}</h2>
-        <small>${esc(card.set.name)} · ${number(card)}</small>${badgeFor(owned(id))}</div></div>
+        <small>${esc(card.set.name)} · ${number(card)}</small>${p.variant?'<small>'+esc(titleOf(p))+'</small>':''}${badgeFor(quantity(Binder.inventory(state.entries),p))}</div></div>
         ${primary('binder-detail','View card details','Info')}`:''}
       ${error}<button class="secondary" data-do="binder-replace">${icon('RefreshCw',18)} Replace card</button>
       <button class="book-danger" data-do="binder-clear">Remove from binder</button></div>`);
@@ -176,6 +250,7 @@ globalThis.MyBinders=(()=>{
     if(limit===36)root.scrollTop=0;
   }
   function action(action,id){
+    if(!saving&&action==='binder-plan'&&route.page==='set')return edit(null,bySet.get(route.id));
     if(saving||route.page!=='binders')return;
     const book=current(),page=pageOf(book);
     switch(action){
@@ -187,7 +262,7 @@ globalThis.MyBinders=(()=>{
       case 'binder-next':if(page+1<book?.pages.length)show(book,page+1);return;
       case 'binder-add-page':{
         const b=book||fresh('My first binder');
-        return store({...b,pages:[...b.pages,blank()]},b.pages.length);
+        return store({...b,pages:[...b.pages,blank(b.size)]},b.pages.length);
       }
       case 'binder-drop':case 'binder-drop-page':return confirmDrop(action==='binder-drop-page');
       case 'binder-delete-page':{
@@ -202,7 +277,10 @@ globalThis.MyBinders=(()=>{
       case 'binder-slot':return pocket(Number(id));
       case 'binder-replace':return picker();
       case 'binder-clear':return place(null);
-      case 'binder-detail':return detail(book.pages[page][slot]);
+      case 'binder-detail':{
+        const p=book.pages[page][slot];
+        return detail(idOf(p),null,false,p.variant);
+      }
       case 'binder-place':if(byID.has(id))return place(id);return;
       case 'binder-more':limit+=36;return results();
       case 'binder-owned':{
@@ -212,5 +290,5 @@ globalThis.MyBinders=(()=>{
       }
     }
   }
-  return {header,view,action};
+  return {header,view,action,index,find,locationText,layout};
 })();

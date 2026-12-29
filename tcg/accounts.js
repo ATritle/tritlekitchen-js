@@ -125,7 +125,7 @@ globalThis.Account=(()=>{
     const saved=draft?.id!==state.lastBatch?draft:null;
     const rows=(saved?.items||[]).filter(i=>!i.pending).map(i=>({
       key:i.key,id:i.id,qty:i.qty,condition:i.condition,variant:i.variant,title:i.title,
-      confirmed:!!i.confirmed,
+      confirmed:!!i.confirmed,manualFinish:i.finishSource==='manual'||undefined,manualCondition:i.manualCondition||undefined,
       // Preserve the scan mode separately from the resolved printing in older draft schemas.
       candidateIDs:[...(i.autoLanguage?['language-auto']:[]),
         ...(i.language&&i.language!=='en'&&i.language!=='auto'&&!i.id?['language-'+i.language]:i.candidates||[])].slice(0,12)
@@ -135,8 +135,8 @@ globalThis.Account=(()=>{
       lastBatch:state.lastBatch||null,draft:rows.length?{id:saved.id,items:rows}:null,binders:state.binders};
   }
   // Keep bulk imports within the account worker's save request limit.
-  function fits(entries){
-    const body={rev:revision,value:{...snapshot(),entries}};
+  function fits(entries,binders=state.binders){
+    const body={rev:revision,value:{...snapshot(),entries,binders}};
     return new TextEncoder().encode(JSON.stringify(body)).length<=1800000;
   }
   function changed() {
@@ -179,7 +179,9 @@ globalThis.Account=(()=>{
     const data=JSON.parse(raw);
     if(data.binders!==undefined&&(!Array.isArray(data.binders)||data.binders.some(b=>
       !b||typeof b.id!=='string'||typeof b.name!=='string'||!Array.isArray(b.pages)||!b.pages.length||
-      b.pages.some(page=>!Array.isArray(page)||page.length!==9||page.some(id=>id!==null&&typeof id!=='string')))))
+      (b.size!==undefined&&![4,9,12,16].includes(b.size))||
+      b.pages.some(page=>!Array.isArray(page)||page.length!==(b.size??9)||page.some(p=>
+        p!==null&&typeof p!=='string'&&!(typeof p?.id==='string'&&typeof p.variant==='string'))))))
       throw Error('Unable to read these binders. The saved copy has been kept.');
     if(!Array.isArray(data.entries)||!Array.isArray(data.wishlist)||data.entries.some(e=>!byID.has(e.id))||
        data.wishlist.some(id=>!byID.has(id)))throw Error('Unable to read this collection. The saved copy has been kept.');
@@ -191,8 +193,8 @@ globalThis.Account=(()=>{
   function unpack(value,prices={}){
     const {draft,...settings}=value;
     const data=parseData(JSON.stringify({...settings,prices}));
-    return {data,draft:draft&&{id:draft.id,items:draft.items.map(({candidateIDs,...fields})=>({
-      ...fields,pending:false,autoLanguage:!!candidateIDs?.includes('language-auto'),
+    return {data,draft:draft&&{id:draft.id,items:draft.items.map(({candidateIDs,manualFinish,...fields})=>({
+      ...fields,pending:false,finishSource:manualFinish?'manual':undefined,autoLanguage:!!candidateIDs?.includes('language-auto'),
       language:byID.get(fields.id)?.language||candidateIDs?.find(x=>/^language-(ja|zh-cn|zh-tw)$/.test(x))?.slice(9)||'en',
       candidates:candidateIDs?.filter(id=>byID.has(id))||[]
     }))}};

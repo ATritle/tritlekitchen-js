@@ -106,29 +106,67 @@ globalThis.Binder=(()=>{
     }
     return result;
   }
+  // Use the master-set slots for planning, the checklist and scan decisions.
+  // An unclassified seasonal product occupies one pocket with any finish.
+  function plan(c){
+    if(c.seasonal?.finish==='unknown')return {'':{title:'Any finish'}};
+    return globalThis.Prints?.options(c.id)||options(c.id);
+  }
+  function inventory(entries=[]){
+    const cards=new Map(),prints=new Map(),unresolved=new Set();
+    function add(id,variant,n){
+      cards.set(id,(cards.get(id)||0)+n);
+      if(!variant||variant==='auto'||variant==='unknown'){unresolved.add(id);return;}
+      const key=id+'/'+Prints.slot(id,variant);
+      prints.set(key,(prints.get(key)||0)+n);
+    }
+    function qty(id,variant){
+      return (variant?prints.get(id+'/'+Prints.slot(id,variant)):cards.get(id))||0;
+    }
+    for(const e of entries)if(e.qty>0)add(e.id,e.variant,e.qty);
+    return {cards,add,qty,unresolved};
+  }
+  function missing(set,entries){
+    const held=inventory(entries),result=new Map();
+    for(const c of set.cards){
+      const left=Object.entries(plan(c)).filter(([k])=>!held.qty(c.id,k));
+      if(left.length)result.set(c.id,left);
+    }
+    return result;
+  }
+  // This index is built before capture. Each result takes a fixed number of
+  // lookups, independent of collection length, condition count or batch size.
+  function tracker(entries){
+    const held=inventory(entries),prior=inventory();
+    function record(item){
+      const {id,variant,qty}=item;
+      const uncertain={label:'Uncertain',fresh:false};
+      if(!id||!item.confirmed||item.pending||variant==='unknown')return uncertain;
+      // A scanner without finish analysis can establish a new card by ID,
+      // but a default price selection is never proof of a duplicate.
+      const choices=variant&&variant!=='auto'?null:Object.keys(plan(Stack.byID.get(id)));
+      const finish=choices?(choices.length===1?choices[0]:null):variant;
+      const exists=held.qty(id)+prior.qty(id);
+      const owned=finish?held.qty(id,finish):0,earlier=finish?prior.qty(id,finish):0;
+      prior.add(id,finish,qty);
+      if(!exists)return {label:'New card',fresh:true,finish};
+      if(!finish)return uncertain;
+      if(owned+earlier)return {label:'Extra copy',fresh:false,owned,earlier,finish};
+      // Unknown finishes from earlier scans cannot establish a new printing.
+      if(prior.unresolved.has(id)||held.unresolved.has(id))return uncertain;
+      return {label:'New variant',fresh:true,finish};
+    }
+    return {record};
+  }
   function progress(set,entries){
     if(globalThis.Prints){
-      const held=new Map();
-      for(const e of entries){
-        if(!e.qty)continue;
-        if(!held.has(e.id))held.set(e.id,new Set());
-        held.get(e.id).add(Prints.slot(e.id,e.variant));
-      }
+      const held=inventory(entries);
       let cards=0,done=0,total=0;
       for(const c of set.cards){
-        const mine=held.get(c.id);
-        if(mine)cards++;
-        // Standalone calendar promos can have a product number but no
-        // finish data. Count that one known product without guessing a foil.
-        if(c.seasonal?.finish==='unknown'){
+        if(held.qty(c.id))cards++;
+        for(const key of Object.keys(plan(c))){
           total++;
-          if(mine)done++;
-          continue;
-        }
-        const available=Prints.options(c.id)||options(c.id);
-        for(const key of Object.keys(available)){
-          total++;
-          if(mine?.has(key))done++;
+          if(held.qty(c.id,key))done++;
         }
       }
       return {cards,totalCards:set.cards.length,done,total};
@@ -169,5 +207,5 @@ globalThis.Binder=(()=>{
     }
     return '<span class="checklist">'+row('Cards owned',cards,totalCards,'unique-track')+row('Master set',done,total,'master-track')+'</span>';
   }
-  return {kind,options,variants,normalizeFinishes,applyVariants,maxQty,progress,badges,checklist,era,order,eras,mask:id=>slots.get(id)||0};
+  return {kind,options,variants,plan,inventory,missing,tracker,normalizeFinishes,applyVariants,maxQty,progress,badges,checklist,era,order,eras,mask:id=>slots.get(id)||0};
 })();
