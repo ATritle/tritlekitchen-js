@@ -63,21 +63,75 @@ globalThis.SetReader=(()=>{
     }
     return size<10000?0:sum/Math.sqrt(size);
   }
+  // Members of a layout share the outline of the set mark. Locate it
+  // once, then compare only neighboring pixels with each printed code.
+  let layouts;
+  function groups(){
+    if(!layouts){
+      const map=new Map();
+      for(const set of entries()){
+        if(!set.patches||right(set.language,set.code))continue;
+        const layout=set.language+inside(set.code,set.language)[0];
+        if(!map.has(layout)){
+          const mark=set.patches[0];
+          map.set(layout,{sets:[],mean:{...mark,vector:new Float32Array(mark.vector.length)}});
+        }
+        const {sets,mean}=map.get(layout);
+        sets.push(set);
+        for(let i=0;i<mean.vector.length;i++)mean.vector[i]+=set.patches[0].vector[i];
+      }
+      layouts=[...map.values()];
+    }
+    return layouts;
+  }
+  function locate(patch,data,step=2){
+    let best=0,loc=0;
+    for(let y=-10;y<=10;y+=step)for(let x=-8;x<=8;x+=step){
+      const at=y*sampleWidth+x,score=compare(patch,data,at);
+      if(score>best){best=score;loc=at;}
+    }
+    if(step===1)return {best,loc};
+    const peak=loc;
+    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+      const at=peak+j*sampleWidth+i,score=compare(patch,data,at);
+      if(score>best){best=score;loc=at;}
+    }
+    return {best,loc};
+  }
+  function automatic(pixels,reverse){
+    // Earlier Japanese releases use both pale and dark marks. They
+    // cancel out in the shared outline, so find these marks individually.
+    if(reverse){
+      const exact=measure(pixels,'ja',true);
+      return exact?[exact]:[];
+    }
+    const data=ink(pixels,sampleWidth),scores=[];
+    for(const group of groups()){
+      const peak=locate(group.mean,data,1).loc;
+      for(const set of group.sets){
+        const [outline,denominator,letters]=set.patches;
+        let best=0,loc=peak,mark=0,text=0;
+        for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+          const at=peak+j*sampleWidth+i,inner=compare(letters,data,at);
+          if(inner<.23)continue;
+          const border=compare(outline,data,at),score=.44*border+.56*inner;
+          if(score>best){best=score;loc=at;mark=border;text=inner;}
+        }
+        if(best<.32)continue;
+        let fraction=0;
+        for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)
+          fraction=Math.max(fraction,compare(denominator,data,loc+j*sampleWidth+i));
+        scores.push({set,score:.82*best+.18*fraction,text,mark,loc,fraction});
+      }
+    }
+    return scores;
+  }
   function measure(pixels,language,reverse=false){
     const data=ink(pixels,sampleWidth),scores=[];
     for(const set of entries()){
       if(!set.patches||set.language!==language||right(language,set.code)!==reverse)continue;
       const [mark,number]=set.patches;
-      let best=0,loc=0;
-      for(let y=-10;y<=10;y+=2)for(let x=-8;x<=8;x+=2){
-        const at=y*sampleWidth+x,score=compare(mark,data,at);
-        if(score>best){best=score;loc=at;}
-      }
-      const peak=loc;
-      for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
-        const at=peak+j*sampleWidth+i,score=compare(mark,data,at);
-        if(score>best){best=score;loc=at;}
-      }
+      const {best,loc}=locate(mark,data);
       let fraction=0;
       for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)
         fraction=Math.max(fraction,compare(number,data,loc+j*sampleWidth+i));
@@ -99,9 +153,11 @@ globalThis.SetReader=(()=>{
       r.score=.82*best+.18*r.fraction;
     }
     scores.sort((a,b)=>b.score-a.score);
-    const [a,b]=scores;
+    return verdict(scores[0],scores[1],reverse);
+  }
+  function verdict(a,b,reverse){
     if(!a)return null;
-    const gap=a.score-b.score;
+    const language=a.set.language,gap=a.score-(b?.score||0);
     // Several mainland deck codes differ by one tiny glyph. A close
     // candidate also needs strong agreement on the printed set size.
     const clearFraction=a.mark>.70&&a.text>.69&&a.fraction>.70&&gap>.07&&
@@ -123,9 +179,19 @@ globalThis.SetReader=(()=>{
       const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
       const pixels=new Uint8Array(rgba.length/4);
       for(let i=0;i<pixels.length;i++)pixels[i]=.3*rgba[i*4]+.6*rgba[i*4+1]+.1*rgba[i*4+2];
-      return measure(pixels,language,reverse);
+      return language==='auto'?automatic(pixels,reverse):measure(pixels,language,reverse);
     }
     const left=side(false);
+    if(language==='auto'){
+      const scores=left.some(m=>m.score>.62)?left:left.concat(side(true));
+      scores.sort((a,b)=>b.score-a.score);
+      const first=scores[0];
+      if(!first)return null;
+      const same=scores.slice(1).find(s=>s.set.language===first.set.language);
+      const other=scores.find(s=>s.set.language!==first.set.language);
+      const match=first.gap!=null?first:verdict(first,same,false);
+      return {...match,languageGap:first.score-(other?.score||0)};
+    }
     if(language!=='ja'||left?.checked)return left;
     const other=side(true);
     return other?.score>left?.score?other:left;

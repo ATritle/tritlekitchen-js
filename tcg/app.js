@@ -798,7 +798,8 @@ function settings() {
     <button data-do="sound" role="switch" aria-checked="${ScanSound.enabled}">Scan sounds <span class="switch ${ScanSound.enabled?'active':''}"></span></button>
     ${bridge?'':'<p>A click means the card matched. Two descending beeps mean the scan needs review.</p>'}
     ${bridge?'':'<p class="permit-note">To keep camera access on iPhone, open this site in Safari. Tap the Page Menu, then Website Settings → Camera → Allow.</p>'}
-    <p>Leave Batch and Auto scan on to scan a stack. Swap cards when the count goes up. For identical copies, clear the holder briefly between cards. Draft scans and their cropped images save on this device until added or discarded. Tap Scan to resume, then Review to check matches. Use Handheld for a wider view.</p>
+    <p>Leave Batch and Auto scan on to scan a stack. Auto-detect checks each card for English, Japanese, Simplified Chinese or Traditional Chinese. Keep the set mark and number visible. To correct the language, tap a scan in Review and choose the language above the search box.</p>
+    <p>Swap cards when the count goes up. For identical copies, clear the holder briefly between cards. Draft scans and their cropped images save on this device until added or discarded. Tap Scan to resume, then Review to check matches. Use Handheld for a wider view.</p>
     <h3>Pricing &amp; privacy</h3>
     <p>Recognition runs on this device. Photos stay here. Card IDs are used to request pricing and artwork from TCGdex and TCGplayer. For recent sales, the server sends the TCGplayer product number to PokeInvest. Your collection and recognized batch progress sync to your account.</p>
     <p>TCGplayer market prices in USD are estimates for ungraded cards. Missing prices are excluded from totals. Open a card to check the price date.</p>
@@ -842,12 +843,12 @@ function scanStatus(status) {
   if(!view || !$('#scan-status'))return;
   const found=status!=='waiting'&&status!=='busy';
   view.classList.toggle('detected',found);
-  const label=status==='busy'&&scanLanguage()!=='en'?'Reading the set code…':
+  const label=status==='busy'&&Regional.labels[scanLanguage()]?'Reading the set code…':
     status==='busy'?(Batch.saved()?'Processing scans… leave the next card in place':'Review batch to retry autosave'):
     status==='reading'?'Reading the card…':
     status==='retry'?'Trying again · Hold still':
     status==='adjust'?'Still checking · Shift the card slightly':
-    status==='swap'?(scanLanguage()==='en'?'Captured · Swap cards now':'Swap cards or tap Capture to retry'):found?(state.autoScan===false?'Card detected':'Hold still while the card is identified'):
+    status==='swap'?(!Regional.labels[scanLanguage()]?'Captured · Swap cards now':'Swap cards or tap Capture to retry'):found?(state.autoScan===false?'Card detected':'Hold still while the card is identified'):
     (state.scanMode==='handheld'?'Fit the whole card inside the guide':'Place one card in the holder');
   if($('#scan-status').textContent!==label) $('#scan-status').textContent=label;
 }
@@ -856,12 +857,14 @@ function languageOptions(selected){
   return Object.entries(SetReader.languages).map(([code,name])=>`<option value="${code}" ${code===selected?'selected':''}>${name}</option>`).join('');
 }
 function scannerHeader(){
-  const choices=languageOptions(bySet.get(scanHint)?.language||Batch.language()||route.language||'en');
+  const selected=bySet.get(scanHint)?.language||Batch.language()||'auto';
+  const choices=`<option value="auto" ${selected==='auto'?'selected':''}>Auto-detect</option>`+languageOptions(selected);
   return `<div class="bar"><h2>Scan cards</h2><select id="scan-language" aria-label="Card language">${choices}</select>${round('close','Close','X')}</div>`;
 }
 function setMode(){
   const language=scanLanguage(),panel=$('#set-lookup');
-  panel.hidden=language==='en';
+  panel.hidden=!Regional.labels[language];
+  sheet.classList.toggle('mixed-reader',language==='auto');
   sheet.classList.toggle('set-reader',!panel.hidden);
   if(!panel.hidden){
     const options=Regional.sets.filter(s=>s.language===language).sort((a,b)=>a.code.localeCompare(b.code,'en',{numeric:true}));
@@ -959,7 +962,7 @@ async function readCard(source,input) {
   const current=overlay={source};
   openSheet(`<div class="reading">${icon('ScanLine',48)}<h2>Reading card…</h2><p>Looking for the name and number</p><button class="link" data-do="close">Cancel</button></div>`);
   try {
-    let matches,checked=false;
+    let matches,checked=false,language;
     if(bridge){
       const text=await bridge.postMessage({action:source,resume:Batch.hasItems()?'yes':'no'});
       if (current!==overlay) return;
@@ -967,20 +970,20 @@ async function readCard(source,input) {
       if (text===null) {if(Batch.hasItems())Batch.review();else closeSheet();return;}
       matches=Stack.recognize(text).slice(0,120);
     }else{
-      ({matches,checked}=await Scanner.identify(input,()=>current===overlay));
+      ({matches,checked,language}=await Scanner.identify(input,()=>current===overlay));
       if(current!==overlay)return;
     }
     if(matches.length&&bridge)ScanSound.play();
     if(route.page==='results') back();
-    const pair=source==='capture'&&input?.wideTray&&input.language==='en'?Scanner.lesson(input):null;
+    const pair=source==='capture'&&input?.wideTray&&language==='en'?Scanner.lesson(input):null;
     const example=pair?{source:crypto.randomUUID(),pair}:null;
     let finish;
-    if(checked&&input?.tight&&CardFinish.enabled&&matches[0]&&Stamps.choices(matches[0].id).length){
+    if(language==='en'&&checked&&input?.tight&&CardFinish.enabled&&matches[0]&&Stamps.choices(matches[0].id).length){
       const evidence=CardFinish.inspect(input,matches[0],true);
       const pick=CardFinish.decide(matches[0].id,priceFor(matches[0].id),evidence);
       if(pick.variant!=='unknown')finish=pick.variant;
     }
-    navigate({page:'results',language:input?.language,ids:matches.map(c=>c.id),example,finish});
+    navigate({page:'results',language:input?.language==='auto'?undefined:input?.language,ids:matches.map(c=>c.id),example,finish});
     if(checked&&matches.length)flashMatch($('#page'));
     else if(matches.length&&!bridge)flashScan($('#page'),false);
     if (matches.length) refresh([matches[0].id],false);
@@ -1012,7 +1015,7 @@ document.addEventListener('click',event=>{
     case 'learn-confirm':showLearning(!HolderLearning.clear());break;
     case 'retry-camera':scan(true);break;
     case 'export':exportCSV();break;
-    case 'find':navigate({page:'search',language:$('#viewfinder')?scanLanguage():undefined});$('#query').focus();break;
+    case 'find':navigate({page:'search',language:$('#viewfinder')&&scanLanguage()!=='auto'?scanLanguage():undefined});$('#query').focus();break;
     case 'search-mode':
       if(!!route.artist!==(id==='1')){
         Object.assign(route,{artist:id==='1',exactArtist:false,q:'',limit:48});
@@ -1026,7 +1029,7 @@ document.addEventListener('click',event=>{
     }
     case 'scan':scan();break;
     case 'scan-set':if(Batch.hasItems())Batch.review();else scan(true,id);break;
-    case 'clear-hint':scanHint=null;sheet.querySelector('.bar').outerHTML=scannerHeader();break;
+    case 'clear-hint':scanHint=null;sheet.querySelector('.bar').outerHTML=scannerHeader();setMode();break;
     case 'photo':if(bridge)readCard('photo');else $('#upload').click();break;
     case 'mode':state.scanMode=id;cameraPreferences();save();break;
     case 'auto':state.autoScan=state.autoScan===false;cameraPreferences();save();break;

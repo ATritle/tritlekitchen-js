@@ -158,7 +158,7 @@ globalThis.Batch=(()=>{
     if(last) {
       const n=waiting();
       const finish=last.finishSource?(last.variant==='unknown'?finishNote(last):last.title):'';
-      const info=last.id?[byID.get(last.id).name,last.confirmed?finish:'Check match'].filter(Boolean).join(' · '):'Match needed';
+      const info=last.id?[last.autoLanguage&&(Regional.labels[languageOf(last)]||'EN'),byID.get(last.id).name,last.confirmed?finish:'Check match'].filter(Boolean).join(' · '):'Match needed';
       btn.innerHTML=`${last.thumb?`<img src="${last.thumb}" alt="">`:icon("Layers3")}<span>${count(items.length,'scan')}<small>${n?n+' processing':esc(info)}</small></span>
       <b>Review ${icon('ChevronRight',17)}</b>`;
     }
@@ -197,7 +197,7 @@ globalThis.Batch=(()=>{
   }
   function create(thumb,token,wideTray=false,setHint=null,tight=false,inspectFinish=false,language='en') {
     if(!batchID)batchID=crypto.randomUUID();
-    const item={key:++serial,thumb,token,language,wideTray,setHint,tight,inspectFinish,pending:true,condition:conditions[0],qty:1};
+    const item={key:++serial,thumb,token,language,autoLanguage:language==='auto',wideTray,setHint,tight,inspectFinish,pending:true,condition:conditions[0],qty:1};
     items.push(item);
     storePhoto(item);
     checkpoint();
@@ -223,8 +223,10 @@ globalThis.Batch=(()=>{
   async function identify(item,image,live=true) {
     const guide=live&&$('#viewfinder .guide');
     try {
-      const {matches,checked,learned,evidence,set}=await Scanner.identify(image,()=>current(item));
+      const {matches,checked,learned,evidence,set,language}=await Scanner.identify(image,()=>current(item));
       if(!current(item))return;
+      if(item.autoLanguage&&language)item.language=language;
+      if(languageOf(item)!=='en')item.inspectFinish=false;
       if(set)item.suggested=set;
       if(learned)notes.set(item,'Matched from your corrections');
       else if(evidence)notes.set(item,evidence);
@@ -257,7 +259,7 @@ globalThis.Batch=(()=>{
       {...Binder.variants(id,q,item.variant?[item]:[]),...(['auto','unknown'].includes(k)?{[k]:{title:k==='auto'?'Auto':'Check finish'}}:{})}:
       {...Binder.options(id),...printingOptions(q,k,k==='auto'?'Auto':item.title)};
     const finish=finishNote(item);
-    const meta=c?esc([displayCode(c.set),number(c),c.set.name].filter(Boolean).join(' · ')):pending?'You can keep scanning':'Search by name or number';
+    const meta=c?esc([item.autoLanguage&&!c.language&&'English',displayCode(c.set),number(c),c.set.name].filter(Boolean).join(' · ')):pending?'You can keep scanning':'Search by name or number';
     const action=pending?'':`data-do="batch-match" data-id="${key}"`;
     return `<article class="batch-row" id="scan-${key}" data-key="${key}">
       <div class="row"><button ${action} class="batch-match" ${pending?'disabled':''}>
@@ -279,7 +281,7 @@ globalThis.Batch=(()=>{
         <output>${qty}</output><button data-id="${key}" data-do="batch-plus" aria-label="Increase quantity">${icon('Plus',15)}</button></div>
       </div>`:''}</article>`;
   }
-  const needsMatch=item=>!item.id||(languageOf(item)!=='en'&&!item.confirmed);
+  const needsMatch=item=>!item.id||((item.autoLanguage||languageOf(item)!=='en')&&!item.confirmed);
   function footer() {
     const target=$('#batch-footer');
     if(!target || busy)return;
@@ -314,11 +316,13 @@ globalThis.Batch=(()=>{
   }
   function choices() {
     const query=$('#batch-query').value.trim();
-    const language=languageOf(editing),set=bySet.get(editing.setHint||editing.suggested||byID.get(editing.id)?.set.id);
-    const candidates=editing.candidates.map(id=>byID.get(id));
-    const byNumber=/^\d{1,3}(?:\/\d{1,3})?$/.test(query)&&set?.language===language;
+    const language=$('#match-language')?.value??languageOf(editing);
+    const set=bySet.get(editing.setHint||editing.suggested||byID.get(editing.id)?.set.id);
+    const candidates=editing.candidates.map(id=>byID.get(id)).filter(c=>c&&(!language||(c.language||'en')===language));
+    const sameSet=set&&(set.language||'en')===language;
+    const byNumber=/^\d{1,3}(?:\/\d{1,3})?$/.test(query)&&sameSet&&set.language;
     const list=query?search(query,byNumber?set.cards:Regional.pool(language)):candidates.length?candidates:
-      set?.language===language?set.cards:[];
+      sameSet&&set.language?set.cards:[];
     $('#batch-options').innerHTML=list.slice(0,60).map(c=>`<button data-do="batch-pick" data-id="${esc(c.id)}">
       ${cardImage(c)}<span>${esc(c.name)}<small>${esc(c.set.name)} · ${esc(number(c))}</small>${query&&c.illustrator?'<small>'+esc(c.illustrator)+'</small>':''}</span>${check(c.id===editing.id)}
       </button>`).join('')||`<p class="note">${query?'No matches. Try another number or name.':'Search the catalog for this card.'}</p>`;
@@ -329,14 +333,15 @@ globalThis.Batch=(()=>{
     lesson=languageOf(item)==='en'&&HolderLearning.active&&item.thumb&&item.wideTray?Scanner.fromThumbnail(item.thumb,item.tight):null;
     openSheet(`<div class="bar">${round('batch-back','Back to batch','ChevronLeft')}<h2>Choose match</h2></div>
       <div class="batch-body">${item.thumb?`<img class="compare-shot" src="${item.thumb}" alt="Your scan">`:''}
-      ${lesson?'<p class="note">Choosing a different match teaches the scanner on this device.</p>':''}
-      <label class="search">${icon('Search',19)}<input type="search" id="batch-query" placeholder="${esc(languageOf(item)==='en'?'Card, number or illustrator':SetReader.languages[languageOf(item)]+' · Set code or number')}" autocomplete="off"></label>
-      ${languageOf(item)!=='en'?'<p class="note">Search by printed code and number, e.g. '+esc(({ja:'SV2a 091','zh-cn':'151C 018','zh-tw':'SV2a 009'})[languageOf(item)])+'.</p>':''}
+      ${lesson?'<p class="note">Choosing a different English match teaches the scanner on this device.</p>':''}
+      ${item.autoLanguage?`<select id="match-language" aria-label="Match language"><option value="">All languages</option>${languageOptions(item.id||item.suggested?languageOf(item):'')}</select>`:''}
+      <label class="search">${icon('Search',19)}<input type="search" id="batch-query" placeholder="${esc(item.autoLanguage?'Name, set code or number':languageOf(item)==='en'?'Card, number or illustrator':SetReader.languages[languageOf(item)]+' · Set code or number')}" autocomplete="off"></label>
+      ${!item.autoLanguage&&languageOf(item)!=='en'?'<p class="note">Search by printed code and number, e.g. '+esc(({ja:'SV2a 091','zh-cn':'151C 018','zh-tw':'SV2a 009'})[languageOf(item)])+'.</p>':''}
       <div id="batch-options"></div></div>`,{kind:'batch-choices'});
     choices();
   }
   function correct(item,id){
-    const key=source(item),pair=lesson;
+    const key=source(item),pair=byID.get(id)?.language?null:lesson;
     notes.delete(item);
     if(!pair){
       if(HolderLearning.history.some(e=>e.source===key))HolderLearning.forget(key);
@@ -380,6 +385,7 @@ globalThis.Batch=(()=>{
     if(route.page==='home')renderKeepingScroll();
     if(items.length)notify(saved()?'Batch saved. Tap Scan to resume.':'Autosave unavailable. Review before closing.',!saved());
   }
+  sheet.addEventListener('change',e=>{if(e.target.id==='match-language')choices();});
   sheet.addEventListener('input',e=>{if(e.target.id==='batch-query') choices();});
   function chooseFinish(item,key,title){
     item.variant=key;
@@ -442,6 +448,9 @@ globalThis.Batch=(()=>{
         if(editing.id!==id) {
           correct(editing,id);
           editing.id=id;
+          editing.language=byID.get(id).language||'en';
+          editing.suggested=undefined;
+          if(editing.language!=='en')editing.inspectFinish=false;
           editing.variant=editing.title=undefined;
           editing.finishSource=undefined;
           // No evidence from the old identity can follow a correction.
@@ -458,5 +467,5 @@ globalThis.Batch=(()=>{
       case 'batch-minus':item.qty=Math.max(1,item.qty-1);checkpoint();update(item);break;
     }
   });
-  return {language:()=>items.length?languageOf(items.at(-1)):null,enabled,controls,hasRoom,capture,native,nativeScan,restore,saved,resumeButton,review,dismiss,hasItems:()=>items.length>0};
+  return {language:()=>items.at(-1)?.autoLanguage?'auto':items.length?languageOf(items.at(-1)):null,enabled,controls,hasRoom,capture,native,nativeScan,restore,saved,resumeButton,review,dismiss,hasItems:()=>items.length>0};
 })();

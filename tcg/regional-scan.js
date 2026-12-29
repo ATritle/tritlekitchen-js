@@ -17,19 +17,40 @@ globalThis.RegionalScan=(()=>{
     card.getContext('2d').drawImage(image,...Framing.cropRect(image.width,image.height,edge.box),0,0,630,880);
     return card;
   }
-  async function identify(input,valid,read){
-    const {language,setHint}=input;
+  // Cache only for the lifetime of this captured canvas. A later card in
+  // the same batch can use any catalog, even if the artwork is identical.
+  const decisions=new WeakMap();
+  function detect(input){
+    if(decisions.has(input))return decisions.get(input);
+    let card=input,mark=SetReader.fromFrame(input,'auto');
+    if(!input.tight&&!(mark?.score>.6)){
+      const aligned=prepare(input);
+      if(aligned!==input){
+        const next=SetReader.fromFrame(aligned,'auto');
+        if(next&&(!mark||next.score>mark.score)){card=aligned;mark=next;}
+      }
+    }
+    const regional=mark?.score>=.55&&mark.text>.49;
+    const language=regional?mark.set.language:'en';
+    const clear=regional?mark.score>=.60&&mark.languageGap>.07:
+      !(mark?.score>.52&&mark.text>.45&&mark.languageGap>.045);
+    const decision={language,mark,card,clear};
+    decisions.set(input,decision);
+    return decision;
+  }
+  async function identify(input,valid,read,auto){
+    const language=auto?.language||input.language,setHint=auto?null:input.setHint;
     const none={matches:[],checked:false};
     if(!valid()||!Regional.labels[language])return none;
     const hint=Stack.bySet.get(setHint);
     const lock=hint?.language===language?hint:null;
-    let mark=SetReader.fromFrame(input,language),card=input;
-    if(!input.tight&&!mark?.checked){
+    let mark=auto?.mark||SetReader.fromFrame(input,language),card=auto?.card||input;
+    if(!auto&&!input.tight&&!mark?.checked){
       const aligned=prepare(input),next=SetReader.fromFrame(aligned,language);
       if(next?.checked||next?.score>mark?.score){mark=next;card=aligned;}
     }
     const likely=mark?.checked||mark?.mark>.58&&mark?.text>.56&&mark.gap>.013;
-    const detected=likely?Regional.lookup(language,mark.set.code):null;
+    const detected=(likely||auto&&mark?.score>=.55)?Regional.lookup(language,mark.set.code):null;
     let set=lock||detected;
     const loc=likely?mark.loc:0;
     const lookup=(s,f)=>s&&f?s.cards.filter(c=>+c.digits===f.num&&c.den===f.total):[];
@@ -38,7 +59,7 @@ globalThis.RegionalScan=(()=>{
     const good=glyph?.score>.716&&glyph.min>.63&&glyph.denScore>.66;
     const reliable=good&&glyph.gap>.085&&glyph.min>.735;
     const visual=good?lookup(set,glyph):[];
-    const consistent=lock?!mark?.checked||lock===detected:!!mark?.checked;
+    const consistent=lock?!mark?.checked||lock===detected:!!mark?.checked&&(!auto||auto.clear);
     // Skip the general OCR worker when the mark and every digit are distinct.
     if(consistent&&reliable&&visual.length===1&&mark?.checked&&detected===set)
       return {matches:visual,checked:true,evidence:'Set and number matched'};
@@ -59,13 +80,27 @@ globalThis.RegionalScan=(()=>{
     const agree=good&&digits?.num===glyph.num&&digits?.total===glyph.total;
     const verified=consistent&&agree&&(!parsed||parsed.code===set.code)&&
       (set===detected||lock===set)&&!/^CBB/i.test(set.code);
-    const possibilities=Array.from(new Set([...exact,...provisional,...(set===detected||lock===set?visual:[])]));
+    let retry=[];
+    // On small holder crops one pixel can clip a digit or the slash.
+    // Re-read just above the baseline. A repaired fraction can suggest
+    // a match for review but cannot independently confirm a card.
+    if(auto&&input.wideTray&&card.width<=378&&set===detected&&!exact.length&&!provisional.length&&
+       (!consistent||!visual.length)&&valid()){
+      const line=(await read(card,valid,loc-SetReader.sampleWidth,right)).replace(/\s/g,'');
+      const total=String(set.official).padStart(3,'0');
+      const parts=line.match(/^(\d{3})(\/?)(\d{3})$/);
+      if(parts&&(parts[3]===total||parts[2]&&glyph?.denScore>.66&&
+        [...parts[3]].filter((digit,i)=>digit!==total[i]).length===1)){
+        retry=lookup(set,{num:+parts[1],total:set.official});
+      }
+    }
+    const possibilities=Array.from(new Set([...exact,...provisional,...retry,...(set===detected||lock===set?visual:[])]));
     if(possibilities.length){
-      const checked=verified&&possibilities.length===1&&!possibilities[0].num.includes(' ');
+      const checked=verified&&!retry.length&&possibilities.length===1&&!possibilities[0].num.includes(' ');
       return {matches:possibilities,checked,evidence:checked?'Set and number matched':'Verify set and number'};
     }
     const candidates=[];
     return {matches:candidates,checked:false,evidence:set.code+' · Check collector number',set:set.id};
   }
-  return {identify,prepare,fraction};
+  return {identify,prepare,fraction,detect};
 })();

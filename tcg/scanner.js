@@ -30,7 +30,7 @@ globalThis.Scanner = (() => {
     active.finishRecord=null;
     active.side.reset();
     active.tracker.hold.fixed=mode==='holder';
-    if(changed) active.tracker.reset();
+    if(changed){active.tracker.reset();active.lastLanguage=null;}
     if(changed||!auto)active.printRecord=null;
     else active.tracker.hold.reset();
     video.style.transform=transform(Framing.presets[mode]);
@@ -94,6 +94,7 @@ globalThis.Scanner = (() => {
     // a swap. An emptied tray or two confident opposite finish readings
     // have already released tracker.previous and permit a new copy.
     function samePrinting(image,card){
+      if(active.language==='auto'&&active.finishRecord?.stampID&&RegionalScan.detect(image).language!=='en')return false;
       const last=active.finishRecord;
       if(!active.batch||!tracker.previous||!last?.stampID||last.stampID!==card?.id||
          !active.current?.sample||Stamps.detect(image,card.id)!==last.stamped)return false;
@@ -142,6 +143,41 @@ globalThis.Scanner = (() => {
         status('swap');
         onCapture(commit(frame));
       }).finally(()=>{if(!verified.has(frame))frame.width=frame.height=0;});
+    }
+    // A number shared by two translations can look identical to the
+    // low-resolution duplicate filter. Require two fresh, consistent
+    // reads of the new printing before rearming the normal stability test.
+    function checkTranslation(at){
+      const last=active.lastLanguage;
+      if(!last||at<last.next)return;
+      last.next=at+260;
+      const frame=grab();
+      if(!frame)return;
+      try{
+        const {language,clear,mark}=RegionalScan.detect(frame);
+        // Distinguishing languages needs less evidence than confirming
+        // the exact set. Similar set codes still go through review.
+        const distinct=language!=='en'&&mark?.languageGap>.12&&mark.text>.54&&mark.fraction>.5;
+        if((!clear&&!distinct)||language===last.language){last.vote=null;return;}
+        let key;
+        if(language==='en'){
+          // Loss of the original set mark in glare is not a swap.
+          const hits=Visual.rank(frame,frame.wideTray?frame:null),top=hits[0];
+          if(top&&Visual.certain(hits)){
+            const id=top.card.set.id;
+            if(top.detailVerified||top.printVerified||CardFinish.readCode(frame,id,true)?.setConfirmed||
+               Printing.symbol(frame,id,true)?.id===id)key=top.card.id;
+          }
+        }else if(mark?.checked||distinct)key=language+'-'+mark.set.code;
+        if(key&&key===last.vote?.key&&at-last.vote.at<600){
+          tracker.reset();
+          active.lastLanguage=active.finishRecord=active.printRecord=null;
+          recent.reset();foil.reset();drop.reset();
+        }else{
+          last.vote=key?{key,at}:null;
+          if(key)last.next=at+100;
+        }
+      }finally{frame.width=frame.height=0;}
     }
     function matchLive(at){
       const hold=tracker.hold,anchor=hold.first,frames=hold.frames;
@@ -219,6 +255,11 @@ globalThis.Scanner = (() => {
       probing=lastProbe=anchor;
       attempts++;
       try{
+        if(active.language==='auto'&&!frame.guideOnly&&(active.mode!=='holder'||active.current?.box?.tracked)&&
+          RegionalScan.detect(frame).language!=='en'){
+          if(valid()){status('swap');onCapture(commit(frame));frame=null;}
+          return;
+        }
         const match=await rankCard(frame,valid,true,selected?.hits,recent);
         if(frame.guideOnly&&!match.checked)return;
         if(!valid()||!match.matches.length)return;
@@ -230,7 +271,7 @@ globalThis.Scanner = (() => {
         onCapture(commit(frame));
       }catch{ /* A manual capture remains available if recognition fails. */ }
       finally{
-        if(!verified.has(frame)){
+        if(frame&&!verified.has(frame)){
           frame.width=frame.height=0;
           retryAt=performance.now()+(attempts===1?400:1000);
           nextLook=0;
@@ -299,7 +340,9 @@ globalThis.Scanner = (() => {
         if(footer?.id===energy.art.id)energy.print=footer.id;
       }
       const settled=active.auto&&tracker.update(result,at,true);
-      if(active.language!=='en'){
+      if(active.language==='auto'&&active.auto&&active.batch&&tracker.waitingForSwap&&result&&
+        (holder?tracked.tracked:!result.guideOnly))checkTranslation(at);
+      if(active.language!=='en'&&active.language!=='auto'){
         if(settled&&(!holder||tracked.tracked)){
           const frame=grab();
           if(frame)onCapture(commit(frame));
@@ -336,6 +379,7 @@ globalThis.Scanner = (() => {
           if(frame)frame.width=frame.height=0;
         }
         verify();
+        if(token!==generation||!active)return;
       }
       const anchor=tracker.hold.first;
       const pending=anchor&&probing===anchor;
@@ -408,9 +452,15 @@ globalThis.Scanner = (() => {
     if(!canvas)return null;
     // Each scan owns a fresh record. A slow result cannot unlock a later card.
     active.finishRecord=null;
-    if(active.language==='en'&&active.batch&&active.mode==='holder')
+    canvas.language=active.language;
+    const automatic=active.language==='auto';
+    const decision=automatic?RegionalScan.detect(canvas):null;
+    const language=decision?.language||active.language;
+    active.lastLanguage=automatic&&active.batch?{language,next:performance.now()+260}:null;
+    active.printRecord=null;
+    if(language==='en'&&active.batch&&active.mode==='holder')
       canvas.printRecord=active.printRecord={next:performance.now()+230};
-    if(active.language==='en'&&active.batch&&active.mode==='holder'&&CardFinish.enabled){
+    if(language==='en'&&active.batch&&active.mode==='holder'&&CardFinish.enabled){
       canvas.finishRecord=active.finishRecord={};
       canvas.inspectFinish=true;
       canvas.glint=active.foil.evidence();
@@ -773,7 +823,18 @@ globalThis.Scanner = (() => {
     }
   }
   async function identify(input,valid=()=>true){
-    if(input.language&&input.language!=='en')return RegionalScan.identify(input,valid,readSetLine);
+    const auto=input.language==='auto'?RegionalScan.detect(input):null;
+    const language=auto?.language||input.language||'en';
+    if(language!=='en'){
+      const result=await RegionalScan.identify(input,valid,readSetLine,auto);
+      if(auto&&!auto.clear)return {...result,language,checked:false,evidence:'Check language and set'};
+      return {...result,language};
+    }
+    const result=await identifyEnglish(input,valid);
+    if(auto&&!auto.clear)return {...result,language,checked:false,evidence:'Check language and set'};
+    return {...result,language};
+  }
+  async function identifyEnglish(input,valid){
     const result=await rankCard(input,valid);
     if(result.symbol){
       const print=await resolveEnergy(input,result.symbol,result.hits,input.setHint,valid);

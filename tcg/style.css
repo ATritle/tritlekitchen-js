@@ -248,7 +248,8 @@ dialog::backdrop{background:#02040bd1;backdrop-filter:blur(3px)}
 .match b{margin-top:12px;color:var(--success)}
 .match .link{display:flex;align-items:center;min-height:30px;margin-top:5px}
 .scanner .segmented{margin:2px 0 12px}
-#scan-language,#set-code{background:var(--soft);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:0 7px;height:38px;font-size:14px;min-width:0}
+#match-language,#scan-language,#set-code{background:var(--soft);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:0 7px;height:38px;font-size:14px;min-width:0}
+#match-language{width:100%;margin:0 0 10px}
 #scan-language{margin-left:auto;max-width:48%;text-overflow:ellipsis}
 .scanner .bar h2{white-space:nowrap;flex-shrink:0}
 @media(max-width:365px){.scanner .bar{gap:5px}.scanner .bar h2{font-size:17px}#scan-language{font-size:12px;padding:0 2px}}
@@ -295,10 +296,10 @@ dialog::backdrop{background:#02040bd1;backdrop-filter:blur(3px)}
 @media(prefers-reduced-motion:reduce){#viewfinder video{transition:none}}
 
 /* Keep the counter and review action reachable without moving the camera. */
-.scanner [hidden],.scanner.has-batch:not(.set-reader) [data-do=photo]{display:none}
-.scanner.set-reader.has-batch .scan-actions{display:flex;gap:8px;align-items:center}
-.scanner.set-reader.has-batch .scan-actions button{flex:1;padding:0;min-height:38px;font-size:14px}
-.scanner.set-reader.has-batch [data-do=photo]{box-shadow:none;background:none;color:var(--primary)}
+.scanner [hidden],.scanner.has-batch:not(.set-reader,.mixed-reader) [data-do=photo]{display:none}
+.scanner:is(.set-reader,.mixed-reader).has-batch .scan-actions{display:flex;gap:8px;align-items:center}
+.scanner:is(.set-reader,.mixed-reader).has-batch .scan-actions button{flex:1;padding:0;min-height:38px;font-size:14px}
+.scanner:is(.set-reader,.mixed-reader).has-batch [data-do=photo]{box-shadow:none;background:none;color:var(--primary)}
 .scan-toggles{display:grid;grid-template-columns:1fr 1fr;margin:1px 0 7px}
 .scan-toggles button,.scan-toggles #auto-scan{font-size:14px;min-height:44px;justify-content:space-between;padding:0 14px 0 1px;margin:0}
 .scan-toggles button:last-child{padding:0 1px 0 14px;position:relative}
