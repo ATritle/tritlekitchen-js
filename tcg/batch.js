@@ -11,7 +11,8 @@ globalThis.Batch=(()=>{
   const waiting=()=>items.filter(x=>x.pending).length;
   const hasRoom=()=>saved() && waiting()<8;
   const current=item=>items.includes(item);
-  const variantOf=item=>Stack.holoOnly(item.id)?'holofoil':item.variant || (priceFor(item.id)?preferred(priceFor(item.id)):'auto');
+  const languageOf=item=>item?.language||byID.get(item?.id)?.language||'en';
+  const variantOf=item=>byID.get(item.id)?.language?item.variant||Regional.defaultVariant(byID.get(item.id)):Stack.holoOnly(item.id)?'holofoil':item.variant || (priceFor(item.id)?preferred(priceFor(item.id)):'auto');
   const qty=()=>items.reduce((n,e)=>n+e.qty,0);
   let batchID=null,saveError=false;
   const missingPhotos=new Set();
@@ -89,6 +90,7 @@ globalThis.Batch=(()=>{
       image.wideTray=item.wideTray;
       image.tight=item.tight;
       image.setHint=item.setHint;
+      image.language=languageOf(item);
       image.width=img.width;image.height=img.height;
       image.getContext('2d').drawImage(img,0,0);
       await identify(item,image,false);
@@ -151,8 +153,7 @@ globalThis.Batch=(()=>{
     const btn=$('#batch-review');
     if(!btn) return;
     const last=items.at(-1);
-    const language=$('#scan-language');
-    if(language)language.disabled=!!last;
+    // Each queued crop retains its language, even if the next card is different.
     btn.hidden=!last;
     if(last) {
       const n=waiting();
@@ -194,9 +195,9 @@ globalThis.Batch=(()=>{
       update(item);
     });
   }
-  function create(thumb,token,wideTray=false,setHint=null,tight=false,inspectFinish=false) {
+  function create(thumb,token,wideTray=false,setHint=null,tight=false,inspectFinish=false,language='en') {
     if(!batchID)batchID=crypto.randomUUID();
-    const item={key:++serial,thumb,token,wideTray,setHint,tight,inspectFinish,pending:true,condition:conditions[0],qty:1};
+    const item={key:++serial,thumb,token,language,wideTray,setHint,tight,inspectFinish,pending:true,condition:conditions[0],qty:1};
     items.push(item);
     storePhoto(item);
     checkpoint();
@@ -216,14 +217,15 @@ globalThis.Batch=(()=>{
   }
   async function capture(image) {
     if(!image || !hasRoom())return;
-    const item=create(preview(image),undefined,!!image.wideTray,image.setHint,!!image.tight,!!image.inspectFinish);
+    const item=create(preview(image),undefined,!!image.wideTray,image.setHint,!!image.tight,!!image.inspectFinish,image.language);
     return identify(item,image);
   }
   async function identify(item,image,live=true) {
     const guide=live&&$('#viewfinder .guide');
     try {
-      const {matches,checked,learned,evidence}=await Scanner.identify(image,()=>current(item));
+      const {matches,checked,learned,evidence,set}=await Scanner.identify(image,()=>current(item));
       if(!current(item))return;
+      if(set)item.suggested=set;
       if(learned)notes.set(item,'Matched from your corrections');
       else if(evidence)notes.set(item,evidence);
       if(item.inspectFinish){
@@ -251,7 +253,7 @@ globalThis.Batch=(()=>{
   function reviewRow(item) {
     const {key,id,thumb,pending,condition,qty}=item;
     const c=byID.get(id),q=priceFor(id),k=variantOf(item);
-    const p=q?.variants[k],variants=Stack.holoOnly(id)?Binder.options(id):Prints.options(id)?
+    const p=q?.variants[k],variants=c?.language?Regional.options(c):Stack.holoOnly(id)?Binder.options(id):Prints.options(id)?
       {...Binder.variants(id,q,item.variant?[item]:[]),...(['auto','unknown'].includes(k)?{[k]:{title:k==='auto'?'Auto':'Check finish'}}:{})}:
       {...Binder.options(id),...printingOptions(q,k,k==='auto'?'Auto':item.title)};
     const finish=finishNote(item);
@@ -268,7 +270,7 @@ globalThis.Batch=(()=>{
         ${!pending?`<span class="link">${c?(item.confirmed?'Change match':'Check match'):'Search'} ${icon('ChevronRight',13)}</span>`:''}</span>
       </button>
       <div class="batch-side"><button class="round plain" data-do="batch-remove" data-id="${key}" aria-label="Remove scan">${icon('Trash2',18)}</button>
-      <b>${p?.market!=null?money(p.market*qty):item.pricing?'…':'—'}</b></div></div>
+      <b>${p?.ask?'Ask '+money(p.ask*qty):p?.market!=null?money(p.market*qty):item.pricing?'…':'—'}</b></div></div>
       ${ballSuggestion(item)?`<button class="link" data-do="batch-ball" data-id="${key}">Use Poké Ball</button>`:''}
       ${c?`<div class="batch-fields">
         <select aria-label="Variant" data-field="variant">${Object.entries(variants).map(([v,o])=>`<option value="${esc(v)}" ${v===k?'selected':''}>${esc(o.title)}</option>`).join('')}</select>
@@ -277,10 +279,11 @@ globalThis.Batch=(()=>{
         <output>${qty}</output><button data-id="${key}" data-do="batch-plus" aria-label="Increase quantity">${icon('Plus',15)}</button></div>
       </div>`:''}</article>`;
   }
+  const needsMatch=item=>!item.id||(languageOf(item)!=='en'&&!item.confirmed);
   function footer() {
     const target=$('#batch-footer');
     if(!target || busy)return;
-    const loading=waiting(),unresolved=items.filter(i=>!i.id&&!i.pending).length;
+    const loading=waiting(),unresolved=items.filter(i=>needsMatch(i)&&!i.pending).length;
     const checks=items.filter(i=>i.id&&i.variant==='unknown'&&i.finishSource!=='manual').length;
     let amount=0,priced=0;
     for(const i of items){
@@ -288,7 +291,7 @@ globalThis.Batch=(()=>{
       if(value!=null){priced+=i.qty;amount+=value*i.qty;}
     }
     const status=readOnly?'Collection storage unavailable':loading?'Reading '+count(loading,'scan')+'…':unresolved?'Match or remove '+count(unresolved,'scan'):
-      (priced?money(amount)+' market value':'No prices yet')+(priced<qty()?' · '+(qty()-priced)+' unpriced':'');
+      (priced?money(amount)+' market value':'No market quotes')+(priced<qty()?' · '+(qty()-priced)+' without market quotes':'');
     const review=checks&&!loading&&!unresolved?` · <button data-do="batch-finish">Check ${count(checks,'finish','finishes')}</button>`:'';
     target.innerHTML=`<p role="status">${status}${review}</p>`+primary('batch-save','Add '+count(qty(),'card')+' to collection','Layers3');
     target.querySelector('[data-do=batch-save]').disabled=!!(readOnly||loading||unresolved||!items.length);
@@ -311,7 +314,11 @@ globalThis.Batch=(()=>{
   }
   function choices() {
     const query=$('#batch-query').value.trim();
-    const list=query?search(query):editing.candidates.map(id=>byID.get(id));
+    const language=languageOf(editing),set=bySet.get(editing.setHint||editing.suggested||byID.get(editing.id)?.set.id);
+    const candidates=editing.candidates.map(id=>byID.get(id));
+    const byNumber=/^\d{1,3}(?:\/\d{1,3})?$/.test(query)&&set?.language===language;
+    const list=query?search(query,byNumber?set.cards:Regional.pool(language)):candidates.length?candidates:
+      set?.language===language?set.cards:[];
     $('#batch-options').innerHTML=list.slice(0,60).map(c=>`<button data-do="batch-pick" data-id="${esc(c.id)}">
       ${cardImage(c)}<span>${esc(c.name)}<small>${esc(c.set.name)} · ${esc(number(c))}</small>${query&&c.illustrator?'<small>'+esc(c.illustrator)+'</small>':''}</span>${check(c.id===editing.id)}
       </button>`).join('')||`<p class="note">${query?'No matches. Try another number or name.':'Search the catalog for this card.'}</p>`;
@@ -319,11 +326,12 @@ globalThis.Batch=(()=>{
   function change(item) {
     reviewY=sheet.scrollTop;
     editing=item;
-    lesson=HolderLearning.active&&item.thumb&&item.wideTray?Scanner.fromThumbnail(item.thumb,item.tight):null;
+    lesson=languageOf(item)==='en'&&HolderLearning.active&&item.thumb&&item.wideTray?Scanner.fromThumbnail(item.thumb,item.tight):null;
     openSheet(`<div class="bar">${round('batch-back','Back to batch','ChevronLeft')}<h2>Choose match</h2></div>
       <div class="batch-body">${item.thumb?`<img class="compare-shot" src="${item.thumb}" alt="Your scan">`:''}
       ${lesson?'<p class="note">Choosing a different match teaches the scanner on this device.</p>':''}
-      <label class="search">${icon('Search',19)}<input type="search" id="batch-query" placeholder="Card, number or illustrator" autocomplete="off"></label>
+      <label class="search">${icon('Search',19)}<input type="search" id="batch-query" placeholder="${esc(languageOf(item)==='en'?'Card, number or illustrator':SetReader.languages[languageOf(item)]+' · Set code or number')}" autocomplete="off"></label>
+      ${languageOf(item)!=='en'?'<p class="note">Search by printed code and number, e.g. '+esc(({ja:'SV2a 091','zh-cn':'151C 018','zh-tw':'SV2a 009'})[languageOf(item)])+'.</p>':''}
       <div id="batch-options"></div></div>`,{kind:'batch-choices'});
     choices();
   }
@@ -342,7 +350,7 @@ globalThis.Batch=(()=>{
     });
   }
   async function commit(){
-    if(busy || !items.length || items.some(i=>!i.id || i.pending) || readOnly)return;
+    if(busy || !items.length || items.some(i=>needsMatch(i) || i.pending) || readOnly)return;
     busy=true;
     const total=qty();
     const target=$('#batch-footer');
@@ -352,7 +360,7 @@ globalThis.Batch=(()=>{
       await persistBatch(items.map(i=>{
         const variant=variantOf(i);
         return {id:i.id,variant,condition:i.condition,qty:i.qty,added:Date.now(),
-          title:variant==='auto'?'Auto · awaiting price':quoteFor(i.id,variant)?.title||i.title||Stack.label(variant)};
+          title:variant==='auto'?'Auto · awaiting price':quoteFor(i.id,variant)?.title||i.title||Binder.options(i.id)?.[variant]?.title||Stack.label(variant)};
       }),batchID);
       clearBatch(true);
     } catch {
@@ -450,5 +458,5 @@ globalThis.Batch=(()=>{
       case 'batch-minus':item.qty=Math.max(1,item.qty-1);checkpoint();update(item);break;
     }
   });
-  return {enabled,controls,hasRoom,capture,native,nativeScan,restore,saved,resumeButton,review,dismiss,hasItems:()=>items.length>0};
+  return {language:()=>items.length?languageOf(items.at(-1)):null,enabled,controls,hasRoom,capture,native,nativeScan,restore,saved,resumeButton,review,dismiss,hasItems:()=>items.length>0};
 })();

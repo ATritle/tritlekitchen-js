@@ -120,7 +120,7 @@ globalThis.Account=(()=>{
     const saved=draft?.id!==state.lastBatch?draft:null;
     const rows=(saved?.items||[]).filter(i=>!i.pending).map(i=>({
       key:i.key,id:i.id,qty:i.qty,condition:i.condition,variant:i.variant,title:i.title,
-      confirmed:!!i.confirmed,candidateIDs:(i.candidates||[]).slice(0,12)
+      confirmed:!!i.confirmed,candidateIDs:i.language&&i.language!=='en'&&!i.id?['language-'+i.language]:(i.candidates||[]).slice(0,12)
     }));
     return {entries:state.entries,wishlist:state.wishlist,hidden:!!state.hidden,
       scanMode:state.scanMode||'holder',autoScan:state.autoScan!==false,batchScan:state.batchScan!==false,
@@ -179,7 +179,8 @@ globalThis.Account=(()=>{
     const {draft,...settings}=value;
     const data=parseData(JSON.stringify({...settings,prices}));
     return {data,draft:draft&&{id:draft.id,items:draft.items.map(({candidateIDs,...fields})=>({
-      ...fields,pending:false,candidates:candidateIDs
+      ...fields,pending:false,language:byID.get(fields.id)?.language||candidateIDs?.find(x=>/^language-(ja|zh-cn|zh-tw)$/.test(x))?.slice(9)||'en',
+      candidates:candidateIDs?.filter(id=>byID.has(id))||[]
     }))}};
   }
   async function localImport(){

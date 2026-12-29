@@ -539,14 +539,16 @@ globalThis.Scanner = (() => {
     queue=job.catch(()=>{});
     return job;
   }
-  function readSetLine(card,valid){
+  function readSetLine(card,valid,loc=null,right=false){
     const job=queue.then(async()=>{
       if(!valid())return '';
       const worker=await warm();
       if(!valid())return '';
-      const patch=crop(card,.042,.928,.28,.051,0,2700);
+      const y=Math.round((loc||0)/128),x=(loc||0)-128*y;
+      const patch=loc==null?crop(card,.042,.928,.28,.051,0,2700):
+        crop(card,((right?289:61)+x)/384,((right?507:505)+y)/536,44/384,16/536,0,3600);
       try{
-        await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.+-/ '});
+        await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:loc==null?'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.+-/ ':'0123456789/'});
         return (await worker.recognize(patch)).data.text;
       }finally{
         patch.width=patch.height=0;
@@ -771,6 +773,7 @@ globalThis.Scanner = (() => {
     }
   }
   async function identify(input,valid=()=>true){
+    if(input.language&&input.language!=='en')return RegionalScan.identify(input,valid,readSetLine);
     const result=await rankCard(input,valid);
     if(result.symbol){
       const print=await resolveEnergy(input,result.symbol,result.hits,input.setHint,valid);

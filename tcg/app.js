@@ -47,7 +47,7 @@ function persistBatch(values,batchID) {
     let entries=state.entries;
     for(const value of values) {
       entries=upsert(entries,value);
-      if(!state.prices[value.id]&&priceFor(value.id))state.prices[value.id]=priceFor(value.id);
+      if(!byID.get(value.id)?.language&&!state.prices[value.id]&&priceFor(value.id))state.prices[value.id]=priceFor(value.id);
     }
     await writeState({...state,entries,lastBatch:batchID});
     state.lastBatch=batchID;
@@ -118,7 +118,7 @@ function cardImage(c,large=false) {
   return `<span class="art"><span>${icon('Layers3',25)}${esc(c.name)}</span>${src?`<img alt="${esc(c.name)}" ${large?'':'loading="lazy"'} ${backup} src="${esc(src)}">`:''}</span>`;
 }
 // Keep catalog abbreviations searchable even when the physical card uses a symbol.
-function displayCode(s){return globalThis.SetSymbols?.[s.id]?'':s.code||'';}
+function displayCode(s){if(s.language)return Regional.labels[s.language]+' '+s.code;return globalThis.SetSymbols?.[s.id]?'':s.code||'';}
 function setLabel(s){return displayCode(s)||s.name;}
 function setLogo(s){
   const logoID=({sme19:'sm9',sshe20:'swsh1'})[s.id]||s.id;
@@ -143,12 +143,13 @@ function setMeta(s) {
   return '<span class="set-meta">'+setMark(s)+setDateLabel(s)+'</span>';
 }
 function number(c) {
+  if(c.language)return '#'+c.num+'/'+String(c.den).padStart(c.num.includes(' ')?2:3,'0');
   if(c.unnumbered)return 'Unnumbered';
   const digits=['me','sv','swsh'].includes(c.set.series)&&/^\d{3}$/.test(c.num)?3:1;
   const total=String(c.set.official).padStart(digits,'0');
   return '#' + decodeURIComponent(c.num)+(c.set.official && !['sve','mee'].includes(c.set.id) && !c.set.name.includes('Promo')?'/'+total:'');
 }
-const priceFor=id=>state.prices[id]||seedPrices[id]||byID.get(id)?.snapshot||Prints.join(id);
+const priceFor=id=>byID.get(id)?.language?byID.get(id).snapshot:state.prices[id]||seedPrices[id]||byID.get(id)?.snapshot||Prints.join(id);
 const quoteFor=(id,key)=>priceFor(id)?.variants[key||preferred(priceFor(id))];
 const owned=id=>state.entries.reduce((n,e)=>n+(e.id===id?e.qty:0),0);
 function tile(c,e,showHeart=false) {
@@ -165,10 +166,10 @@ function tile(c,e,showHeart=false) {
       <span class="cover">${cardImage(c)}${qty?badge(String(qty),'owned')+'<span class="finishes">'+Binder.badges(held)+'</span>':''}</span>
       <span class="cardinfo"><strong>${esc(c.name)}</strong>
       ${!e&&route.page!=='set'?'<small>'+esc(c.set.name)+'</small>':''}
-      <small class="print-ref">${displayCode(c.set)?esc(c.set.code)+' ':''}${esc(number(c))}</small>
+      <small class="print-ref">${displayCode(c.set)?esc(displayCode(c.set))+' ':''}${esc(number(c))}</small>
       ${route.q&&c.illustrator?'<small class="artist-credit">'+esc(c.illustrator)+'</small>':''}
       ${e?front?`<small>${count(held.length,'entry','entries')} · ${copyCount(qty)}</small>`:`<small>${esc(variant)}</small><small>${esc(e.condition)}</small>`:''}
-      ${front?`<b class="unit">${held.every(v=>quoteFor(v.id,v.variant)?.market!=null)?money(totals(held,state.prices).value)+' total':'—'}</b>`:p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(selected)}">${money(p?.market)}</b>`:''}</span>
+      ${front?`<b class="unit">${held.every(v=>quoteFor(v.id,v.variant)?.market!=null)?money(totals(held,state.prices).value)+' total':'—'}</b>`:p?.ask!=null?'<b class="unit">Ask '+money(p.ask)+'</b>':p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(selected)}">${money(p?.market)}</b>`:''}</span>
       ${e&&!front&&e.qty>1?`<span class="subtotal">${money(p?.market==null?null:p.market*e.qty)}<small>${copyCount(e.qty)}</small></span>`:''}
     </button>${control}${showHeart?heart(c.id,'tileheart'):''}
     </article>`;
@@ -207,7 +208,7 @@ function home() {
   return Batch.resumeButton()+summary()+(recent.length?section('Recently added','owned-cards')+grid(recent.map(id=>byID.get(id)),'strip'):'')+
     section('Card spotlight','spotlight')+grid(spotlight.slice(0,8).map(id=>byID.get(id)),'strip',true)+
     section('Popular sets','tab-sets')+setList(featuredSets.map(id=>bySet.get(id)))+
-    '<p class="credits">TCGplayer market prices in USD via TCGdex</p>';
+    '<p class="credits">Market value includes available USD quotes only. Retail asks are shown separately.</p>';
 }
 const navItems=[['home','House','Home'],['binders','Album','My Binders'],['scan','ScanLine','Scan'],['sets','LibraryBig','Sets'],['wishlist','Heart','Wishlist']];
 function render() {
@@ -235,7 +236,7 @@ function render() {
   }
   if (route.page==='collection') {
     const t=totals(state.entries,state.prices);
-    prefix=`<div class="totals"><div><small>Total value</small><strong>${state.hidden?'••••':t.missing&&t.qty===t.missing?'—':money(t.value)}</strong></div><div><small>Cards</small><strong>${t.qty}</strong></div><div><small>Unique</small><strong>${t.unique}</strong></div><div><small>Sets</small><strong>${t.sets}</strong></div></div>`+
+    prefix=`<div class="totals"><div><small>Market value</small><strong>${state.hidden?'••••':t.missing&&t.qty===t.missing?'—':money(t.value)}</strong></div><div><small>Cards</small><strong>${t.qty}</strong></div><div><small>Unique</small><strong>${t.unique}</strong></div><div><small>Sets</small><strong>${t.sets}</strong></div></div>`+
       (t.missing?`<p class="note">${copyCount(t.missing)} unpriced and excluded from value.</p>`:'');
   }
   if (route.page==='results') prefix=`<div class="hint">${icon('ScanSearch',24)}<p>${route.ids.length?'Check the artwork, number and set before adding.':'No clear match. Try a closer photo or search by name and number.'}</p><button class="link" data-do="scan">${route.ids.length?'Scan next':'Retry'}</button></div>`;
@@ -244,6 +245,8 @@ function render() {
     prefix+='<div class="segmented search-modes" role="group" aria-label="Search by">'+
       ['Cards','Illustrator'].map((name,i)=>`<button data-do="search-mode" data-id="${i}" aria-pressed="${i===Number(!!route.artist)}" class="${i===Number(!!route.artist)?'on':''}">${name}</button>`).join('')+'</div>';
   }
+  if(route.page==='search'&&!route.artist)prefix+=`<div class="row era-picker"><label class="chip">${esc(SetReader.languages[route.language]||'All languages')}${icon('ChevronDown',15)}
+    <select id="card-language" aria-label="Card search language"><option value="">All languages</option>${languageOptions(route.language)}</select></label></div>`;
   if (route.page!=='spotlight') prefix+=searchBox(route.page==='sets'?'Search sets, codes or series':route.page==='results'?'Search all cards instead':route.artist?'Search by illustrator name':route.page==='search'?undefined:'Card, number, set or illustrator');
   $('#page').innerHTML=prefix+'<div id="contents"></div>';
   renderContents();
@@ -256,11 +259,15 @@ function renderContents(){
     body=`<div class="row controls"><small>${count(artists.length,'illustrator')}</small></div><div class="artist-list">`+
       artists.map(a=>`<button data-do="artist" data-id="${esc(a.name)}"><span>${esc(a.name)}</span><small>${count(a.cards.length,'card')}</small>${icon('ChevronRight',15)}</button>`).join('')+'</div>';
   } else if (p==='sets') {
-    const pool=route.era?sets.filter(s=>Binder.era(s)===route.era):sets;
-    const exact=pool.filter(s=>s.code&&s.code===q.trim().toUpperCase());
+    const selected=route.language||'en';
+    const source=selected==='en'?sets:Regional.sets.filter(s=>s.language===selected);
+    const pool=route.era?source.filter(s=>Binder.era(s)===route.era):source;
+    const exact=pool.filter(s=>s.code&&s.code.toUpperCase()===q.trim().toUpperCase());
     const results=Binder.order(exact.length?exact:pool.filter(s=>s.key.includes(Stack.clean(q))||Stack.clean(Binder.era(s)).includes(Stack.clean(q))));
     body=`<div class="row era-picker"><label class="chip">${icon('ListFilter',16)} ${esc(route.era||'All eras')}${icon('ChevronDown',15)}
       <select id="era" aria-label="Filter sets by era"><option value="">All eras</option>${Binder.eras.map(name=>`<option ${route.era===name?'selected':''}>${esc(name)}</option>`).join('')}</select>
+    </label><label class="chip">${esc(SetReader.languages[selected])}${icon('ChevronDown',15)}
+      <select id="set-language" aria-label="Set language">${languageOptions(selected)}</select>
     </label><small>${count(results.length,'set')}</small></div>`;
     if(!results.length)body+=noResults;
     for (const era of Binder.eras) {
@@ -274,15 +281,17 @@ function renderContents(){
     if (p==='set') cards=bySet.get(route.id).cards.filter(c=>route.subset==='Owned'?owned(c.id):route.subset==='Missing'?!owned(c.id):true);
     else if (p==='results'&&!q) cards=route.ids.map(id=>byID.get(id));
     else if (p==='wishlist') cards=state.wishlist.map(id=>byID.get(id));
+    else if(p==='search'&&!q&&route.language&&route.language!=='en')cards=Regional.pool(route.language);
     else if (p==='spotlight'||p==='search'&&!q) cards=spotlight.map(id=>byID.get(id));
+    if(q&&!route.artist&&route.language&&!cards&&route.page!=='sets')cards=Regional.pool(route.language);
     if (q) cards=route.artist?Stack.artistSearch(q,cards,route.exactArtist):search(q,cards);
-    if (p==='search'&&!q) body+=section('Card spotlight');
+    if (p==='search'&&!q&&(!route.language||route.language==='en')) body+=section('Card spotlight');
     else if (p==='results'&&!q && cards.length) {
       const c=cards.shift(), price=quoteFor(c.id,route.finish);
       body+=section('Closest match')+`<button class="match" data-do="card" data-id="${esc(c.id)}">
         ${cardImage(c,true)}<span><strong>${esc(c.name)}</strong><small>${esc(c.set.name)} · ${number(c)}</small>
-        <b data-price="${esc(c.id)}" data-key="${esc(route.finish||'')}">${money(price?.market)}</b>
-        <small>TCGplayer · ${esc(price?.title||'Market price')}</small>
+        <b data-price="${esc(c.id)}" data-key="${esc(route.finish||'')}">${money(price?.market??price?.ask)}</b>
+        <small>${price?.ask?'Shop asking price':c.language&&!price?.market?'No market quote':'TCGplayer'} · ${esc(price?.title||'Market price')}</small>
         <span class="link">Review card ${icon('ChevronRight',16)}</span></span></button>`;
       if(cards.length) body+=section('Other possible matches');
     }
@@ -301,7 +310,7 @@ function layoutButton(){
 }
 function collection(q) {
   if (!state.entries.length) return empty('Your first card goes here','Scan a card or search the catalog to start your collection.','Layers3','scan','Scan a card')+'<button data-do="find" class="link center">Search manually</button>';
-  const groups=Binder.order(sets.filter(s=>state.entries.some(e=>byID.get(e.id).set.id===s.id)));
+  const groups=Binder.order(sets.concat(Regional.sets).filter(s=>state.entries.some(e=>byID.get(e.id).set.id===s.id)));
   if (!groups.some(s=>s.id===filter)) filter='all';
   const entries=state.entries.filter(e=>filter==='all'||byID.get(e.id).set.id===filter);
   const found=new Set(search(q,entries.map(e=>byID.get(e.id))));
@@ -362,6 +371,7 @@ function resolvePrinting(id) {
   if(!sheet.open && !$('#query')?.matches(':focus'))renderKeepingScroll();
 }
 function fetchPrice(id) {
+  if(byID.get(id)?.language)return Promise.resolve(byID.get(id).snapshot);
   if(byID.get(id)?.snapshot)return Promise.resolve(byID.get(id).snapshot);
   if (pending.has(id)) return pending.get(id);
   const task=(async()=>{
@@ -386,7 +396,8 @@ function fetchPrice(id) {
 }
 async function refresh(ids,manual=true){
   if (updating && manual) return notify('Price update in progress');
-  const queue=ids.filter(id=>manual || Date.now()-(state.prices[id]?.checked||0)>6*3600000);
+  const queue=ids.filter(id=>!byID.get(id)?.language&&(manual || Date.now()-(state.prices[id]?.checked||0)>6*3600000));
+  if(manual&&ids.length&&!queue.length)return notify('Regional prices use dated catalog snapshots.');
   if (!queue.length) return manual?notify('Add a card first'):undefined;
   if (manual) {
     updating=true;
@@ -440,6 +451,7 @@ function detail(id,editing,expanded=false) {
   updateDetail(ctx);
 }
 async function updateDetail(ctx) {
+  if(byID.get(ctx.id)?.language)return;
   if (Date.now()-(state.prices[ctx.id]?.checked||0)<60000 && !ctx.failed && !ctx.retry) return;
   ctx.loading=true;
   ctx.failed=false;
@@ -472,7 +484,7 @@ function showDetail() {
       </section>
       <div id="quote"></div>
       <div id="market"></div>
-      <p class="note">TCGplayer prices in USD via ${c.seasonal||c.unnumbered?'TCGCSV':'TCGdex and dated TCGCSV snapshots'}. A dash means no price for this variant.</p>
+      <p class="note">${c.language?(c.language==='ja'?'Dated TCGplayer Japan prices via TCGCSV. Check the finish before adding.':'Retail asking prices are shown separately and excluded from market totals.'):'TCGplayer prices in USD via '+(c.seasonal||c.unnumbered?'TCGCSV':'TCGdex and dated TCGCSV snapshots')+'.'} A dash means no price for this variant.</p>
     </div>
     ${overlay.adding?`<div class="savebar">${primary('save','Add to collection','Plus')}</div>`:''}`,{kind:overlay.expanded?'detail expanded':'detail'});
   paintPrice();
@@ -611,7 +623,21 @@ function paintQuote(){
   const {id,loading,failed,variant:key}=overlay,q=priceFor(id);
   const p=q?.variants[key],title=overlay.copies.find(e=>e.variant===key).title;
   paintFinish(byID.get(id),key,title,q);
-  const date=p?.updated?new Date(p.updated).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):null;
+  const date=p?.updated?dateFormat.format(new Date(p.updated)):null;
+  const c=byID.get(id);
+  if(c.language){
+    const sold=Regional.sold(c,key);
+    const action=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ${icon('ArrowUpRight',14)}</a>`;
+    const source=p?.ask?action(p.link,p.store):p?.product?action('https://www.tcgplayer.com/product/'+p.product,'TCGplayer Japan'):'';
+    const hkd=p?.hkd?`HK$${(p.hkd/100).toFixed(2)} · Approx. USD via <a href="https://www.exchangerate-api.com/" target="_blank" rel="noopener">ExchangeRate-API</a> (${esc(new Date(p.rateDate).toLocaleDateString())})`:'';
+    target.innerHTML=`<div class="variant-heading price-heading"><h3>Prices · ${esc(title)}</h3><small>${esc(c.set.code)}</small></div>
+      ${p?.ask?`<div class="prices"><div><small>Retail ask · USD</small><strong>${money(p.ask)}</strong></div></div><p class="note">${hkd}</p>`:
+      p?.market!=null?`<div class="prices"><div><small>Market</small><strong>${money(p.market)}</strong></div><div><small>Low</small><strong>${money(p.low)}</strong></div><div><small>Mid</small><strong>${money(p.mid)}</strong></div></div>`:''}
+      <p class="note">${date?'Snapshot · '+esc(date):'No verified price for this printing'}</p>
+      <div class="markets">${source}${action(sold,'eBay sold listings')}</div>`;
+    $('#market').replaceChildren();
+    return;
+  }
   const status=loading?'Checking prices…':p?.snapshot?'TCGplayer snapshot · '+date:failed?(date?'Saved price · '+date:'Price unavailable · Retry'):date?'Updated '+date:p?.market!=null?'Price date unavailable':'No quote for this variant';
   const link=p?.product?'https://www.tcgplayer.com/product/'+p.product:'https://www.tcgplayer.com/search/pokemon/product?productLineName=pokemon&q='+encodeURIComponent(byID.get(id).name+' '+byID.get(id).num+' '+byID.get(id).set.name+' '+title);
   target.innerHTML=`<div class="variant-heading price-heading"><h3>Prices · ${esc(title)}</h3><small>${esc(q?.rarity)}</small></div><div class="prices">
@@ -701,7 +727,7 @@ function saveEntry(){
     if(empty)return;
     const entries=Binder.applyVariants(state.entries,id,rows,adding);
     if(!entries)throw RangeError('Quantity limit');
-    if(!state.prices[id]&&priceFor(id))state.prices[id]=priceFor(id);
+    if(!byID.get(id)?.language&&!state.prices[id]&&priceFor(id))state.prices[id]=priceFor(id);
     await writeState({...state,entries});
     state.entries=entries;
     Account.changed();
@@ -776,14 +802,15 @@ function settings() {
     <h3>Pricing &amp; privacy</h3>
     <p>Recognition runs on this device. Photos stay here. Card IDs are used to request pricing and artwork from TCGdex and TCGplayer. For recent sales, the server sends the TCGplayer product number to PokeInvest. Your collection and recognized batch progress sync to your account.</p>
     <p>TCGplayer market prices in USD are estimates for ungraded cards. Missing prices are excluded from totals. Open a card to check the price date.</p>
+    <p>${Regional.cards.length.toLocaleString('en-US')} Japanese and Chinese cards. <a href="regional-notices.txt" target="_blank" rel="noopener">Regional data and pricing sources</a>.</p>
     <p>English catalog · ${all.length.toLocaleString('en-US')} cards · ${sets.length} sets · ${catalog.date}. Data and images via <a href="https://tcgdex.dev/" target="_blank" rel="noopener">TCGdex</a>. A&amp;A Card Vault is an independent app unaffiliated with Pokémon or TCGplayer.</p>
     </div>`);
 }
 async function exportCSV(){
-  const records=[['Series','Set','Number','Name','Printing','Condition','Quantity','Market USD','Price date','Card ID']];
+  const records=[['Series','Set','Number','Name','Printing','Condition','Quantity','Market USD','Price date','Card ID','Retail ask USD','Price source']];
   for (const e of state.entries) {
     const c=byID.get(e.id), p=quoteFor(e.id,e.variant);
-    records.push([c.set.seriesName,c.set.name,c.unnumbered?'':c.num,c.name,p?.title||e.title,e.condition,e.qty,p?.market==null?'':(p.market/100).toFixed(2),p?.updated||'',e.id]);
+    records.push([c.set.seriesName,c.set.name,c.unnumbered?'':c.num,c.name,p?.title||e.title,e.condition,e.qty,p?.market==null?'':(p.market/100).toFixed(2),p?.updated||'',e.id,p?.ask==null?'':(p.ask/100).toFixed(2),p?.store||(p?.market!=null?'TCGplayer':'')]);
   }
   const csv='\uFEFF'+records.map(row=>row.map(v=>'"'+String(v).replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n');
   if(bridge) {
@@ -824,58 +851,26 @@ function scanStatus(status) {
     (state.scanMode==='handheld'?'Fit the whole card inside the guide':'Place one card in the holder');
   if($('#scan-status').textContent!==label) $('#scan-status').textContent=label;
 }
-const scanLanguage=()=>$('#scan-language')?.value||'en';
+const scanLanguage=()=>$('#scan-language')?.value||bySet.get(scanHint)?.language||'en';
+function languageOptions(selected){
+  return Object.entries(SetReader.languages).map(([code,name])=>`<option value="${code}" ${code===selected?'selected':''}>${name}</option>`).join('');
+}
 function scannerHeader(){
-  const choices=Object.entries(SetReader.languages).map(([code,name])=>`<option value="${code}">${name}</option>`).join('');
-  return `<div class="bar"><h2>Scan cards</h2><select id="scan-language" aria-label="Card language" ${Batch.hasItems()?'disabled':''}>${choices}</select>${round('close','Close','X')}</div>`;
+  const choices=languageOptions(bySet.get(scanHint)?.language||Batch.language()||route.language||'en');
+  return `<div class="bar"><h2>Scan cards</h2><select id="scan-language" aria-label="Card language">${choices}</select>${round('close','Close','X')}</div>`;
 }
 function setMode(){
-  const language=scanLanguage(),foreign=language!=='en';
-  const panel=$('#set-lookup');
-  delete panel.dataset.busy;
-  panel.hidden=!foreign;
-  $('#batch-mode').hidden=foreign;
-  $('#scan-links').hidden=foreign||Batch.hasItems();
-  sheet.classList.toggle('set-reader',foreign);
-  if(foreign){
-    const sets=SetReader.entries().filter(s=>s.language===language).sort((a,b)=>a.code.localeCompare(b.code,'en',{numeric:true}));
-    panel.innerHTML=`<div id="set-result" role="status">Keep the bottom-left code in focus</div>
-      <select id="set-code" aria-label="Look up a printed set code"><option value="">Look up a set code</option>
-      ${sets.map(s=>`<option value="${esc(s.code)}">${esc(s.code)} · ${esc(s.name)}</option>`).join('')}</select>
-      <small>Set ID only · Scans stay out of your collection</small>`;
-  }
-  if($('#scan-status'))cameraPreferences();
+  const language=scanLanguage(),panel=$('#set-lookup');
+  panel.hidden=language==='en';
+  sheet.classList.toggle('set-reader',!panel.hidden);
+  if(!panel.hidden){
+    const options=Regional.sets.filter(s=>s.language===language).sort((a,b)=>a.code.localeCompare(b.code,'en',{numeric:true}));
+    panel.innerHTML=`<select id="set-code" aria-label="Limit scan to a set"><option value="">Auto-detect set · Keep number visible</option>
+      ${options.map(s=>`<option value="${esc(s.code)}" ${scanHint===s.id?'selected':''}>${esc(s.code)} · ${esc(s.name)}</option>`).join('')}</select>`;
+  }else panel.replaceChildren();
+  cameraPreferences();
 }
-function displaySet(target,set,prefix){
-  target.textContent=set?prefix+set.code+' · '+set.name:'Code unclear · Try again or look up the code';
-}
-async function identifySet(input){
-  const target=$('#set-result'),panel=$('#set-lookup'),language=scanLanguage();
-  if(!target||panel.dataset.busy)return;
-  const valid=()=>target.isConnected&&!panel.hidden&&scanLanguage()===language;
-  panel.dataset.busy='1';
-  target.textContent='Reading the set code…';
-  const capture=sheet.querySelector('[data-do=capture]');
-  if(capture)capture.disabled=true;
-  $('#set-code').disabled=true;
-  let result;
-  try{result=await SetReader.identify(input,language,Scanner.readSetLine,valid);}
-  catch{/* Keep manual set lookup available when an image cannot be read. */}
-  finally{
-    if(valid()){
-      delete panel.dataset.busy;
-      if(capture)capture.disabled=false;
-      $('#set-code').disabled=false;
-      $('#set-code').value='';
-      displaySet(target,result?.set,result?.checked?'':'Check · ');
-      target.className=result?.checked?'confirmed':'';
-      flashScan($('#viewfinder .guide'),!!result?.checked);
-    }
-  }
-}
-function cameraReady(){
-  return scanLanguage()==='en'?Batch.hasRoom():!$('#set-lookup')?.dataset.busy;
-}
+function cameraReady(){return Batch.hasRoom();}
 function cameraPreferences() {
   const mode=state.scanMode||'holder',auto=state.autoScan!==false;
   for(const b of sheet.querySelectorAll('[data-do="mode"]')){
@@ -886,16 +881,28 @@ function cameraPreferences() {
   $('#auto-scan .switch').classList.toggle('active',auto);
   Batch.controls();
   const language=scanLanguage();
-  if(language!=='en')$('#scan-links').hidden=true;
-  Scanner.configure(mode,auto,language!=='en'||Batch.enabled(),language);
+  Scanner.configure(mode,auto,Batch.enabled(),language);
 }
 let scanHint=null;
 function captured(image) {
   if (!image) return;
-  if(scanLanguage()!=='en')return identifySet(image);
+  image.language=scanLanguage();
   image.setHint=scanHint;
   if(Batch.enabled()) Batch.capture(image);
   else readCard('capture',image);
+}
+async function regionalPhoto(file){
+  const view=$('#viewfinder'),language=scanLanguage();
+  try{
+    const image=await createImageBitmap(file);
+    if(!view?.isConnected||scanLanguage()!==language){image.close();return;}
+    const cv=document.createElement('canvas'),scale=Math.min(1,1550/Math.max(image.width,image.height));
+    cv.width=Math.round(scale*image.width);cv.height=Math.round(scale*image.height);
+    cv.getContext('2d').drawImage(image,0,0,cv.width,cv.height);image.close();
+    if(!Batch.enabled())Scanner.stop();
+    if(Batch.enabled()&&!Batch.hasRoom())return notify('Wait for the current scans to finish.',true);
+    captured(cv);
+  }catch{notify('Could not read that photo. Try another image.',true);}
 }
 function scan(resume=false,preferredSet=resume?scanHint:null) {
   ScanSound.prepare();
@@ -904,7 +911,7 @@ function scan(resume=false,preferredSet=resume?scanHint:null) {
   closeSheet();
   if (bridge) { readCard('camera');return; }
   const target=bySet.get(scanHint);
-  const header=target?`<div class="bar"><button class="link clear-hint" data-do="clear-hint" aria-label="Stop preferring ${esc(target.name)}">Prefer ${esc(setLabel(target))} ${icon('X',17)}</button>${round('close','Close','X')}</div>`:scannerHeader();
+  const header=target&&!target.language?`<div class="bar"><button class="link clear-hint" data-do="clear-hint" aria-label="Stop preferring ${esc(target.name)}">Prefer ${esc(setLabel(target))} ${icon('X',17)}</button>${round('close','Close','X')}</div>`:scannerHeader();
   openSheet(header+`<div class="scanbody">
     <div class="segmented" aria-label="Camera framing">
       <button data-do="mode" data-id="holder">Fixed · 2.55×</button>
@@ -926,10 +933,10 @@ function scan(resume=false,preferredSet=resume?scanHint:null) {
   const view=$('#viewfinder');
   const shutter=sheet.querySelector('[data-do="capture"]');
   shutter.disabled=true;
-  cameraPreferences();
+  setMode();
   Scanner.start(view.querySelector('video'),{
     mode:state.scanMode||'holder',auto:state.autoScan!==false,status:scanStatus,
-    batch:Batch.enabled(),canCapture:cameraReady,
+    batch:Batch.enabled(),language:scanLanguage(),canCapture:cameraReady,
     onCapture:image=>{if(view.isConnected)captured(image);}
   }).then(()=>{
     if (!view.isConnected) return;
@@ -965,7 +972,7 @@ async function readCard(source,input) {
     }
     if(matches.length&&bridge)ScanSound.play();
     if(route.page==='results') back();
-    const pair=source==='capture'&&input?.wideTray?Scanner.lesson(input):null;
+    const pair=source==='capture'&&input?.wideTray&&input.language==='en'?Scanner.lesson(input):null;
     const example=pair?{source:crypto.randomUUID(),pair}:null;
     let finish;
     if(checked&&input?.tight&&CardFinish.enabled&&matches[0]&&Stamps.choices(matches[0].id).length){
@@ -973,7 +980,7 @@ async function readCard(source,input) {
       const pick=CardFinish.decide(matches[0].id,priceFor(matches[0].id),evidence);
       if(pick.variant!=='unknown')finish=pick.variant;
     }
-    navigate({page:'results',ids:matches.map(c=>c.id),example,finish});
+    navigate({page:'results',language:input?.language,ids:matches.map(c=>c.id),example,finish});
     if(checked&&matches.length)flashMatch($('#page'));
     else if(matches.length&&!bridge)flashScan($('#page'),false);
     if (matches.length) refresh([matches[0].id],false);
@@ -1005,7 +1012,7 @@ document.addEventListener('click',event=>{
     case 'learn-confirm':showLearning(!HolderLearning.clear());break;
     case 'retry-camera':scan(true);break;
     case 'export':exportCSV();break;
-    case 'find':navigate({page:'search'});$('#query').focus();break;
+    case 'find':navigate({page:'search',language:$('#viewfinder')?scanLanguage():undefined});$('#query').focus();break;
     case 'search-mode':
       if(!!route.artist!==(id==='1')){
         Object.assign(route,{artist:id==='1',exactArtist:false,q:'',limit:48});
@@ -1018,7 +1025,7 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'scan':scan();break;
-    case 'scan-set':scan(true,id);break;
+    case 'scan-set':if(Batch.hasItems())Batch.review();else scan(true,id);break;
     case 'clear-hint':scanHint=null;sheet.querySelector('.bar').outerHTML=scannerHeader();break;
     case 'photo':if(bridge)readCard('photo');else $('#upload').click();break;
     case 'mode':state.scanMode=id;cameraPreferences();save();break;
@@ -1075,18 +1082,17 @@ document.addEventListener('change',event=>{
   const el=event.target;
   if(el.matches('[data-condition]')&&overlay)return setCondition(el.dataset.condition,el.value);
   switch(el.id) {
+    case 'card-language':route.language=el.value;route.limit=48;render();break;
+    case 'set-language':route.language=el.value;route.q='';route.era='';render();break;
     case 'era':route.era=el.value;renderContents();break;
     case 'filter':filter=el.value;renderContents();break;
-    case 'scan-language':setMode();break;
+    case 'scan-language':scanHint=null;setMode();break;
     case 'set-code':
-      if(el.value){
-        $('#set-result').className='';
-        displaySet($('#set-result'),SetReader.lookup(scanLanguage(),el.value),'');
-      }
+      scanHint=el.value?Regional.lookup(scanLanguage(),el.value)?.id:null;
       break;
     case 'upload':
       if(el.files[0]){
-        if(scanLanguage()!=='en')identifySet(el.files[0]);
+        if(scanLanguage()!=='en')regionalPhoto(el.files[0]);
         else{Scanner.stop();readCard('photo',el.files[0]);}
         el.value='';
       }

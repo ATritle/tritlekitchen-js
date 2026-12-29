@@ -144,7 +144,7 @@ globalThis.MyBinders=(()=>{
   }
   function picker(){
     limit=36;
-    const options=sets.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(s=>
+    const options=sets.concat(Regional.sets).sort((a,b)=>a.name.localeCompare(b.name)).map(s=>
       `<option value="${esc(s.id)}">${esc(s.name)}${displayCode(s)?' · '+esc(displayCode(s)):''}</option>`);
     openSheet(titlebar('Choose a card')+`<div class="book-dialog pick-tools">
       <label class="search">${icon('Search',19)}<input type="search" id="pocket-query" autocomplete="off" autocapitalize="off" aria-label="Search cards" placeholder="Name, set, number or illustrator"></label>
@@ -159,7 +159,7 @@ globalThis.MyBinders=(()=>{
     const q=$('#pocket-query').value.trim(),set=bySet.get($('#pocket-set').value);
     const qty=holdings(),only=sheet.querySelector('[data-do=binder-owned]').getAttribute('aria-pressed')==='true';
     $('#pocket-set-label').textContent=set?.name||'All sets';
-    let pool=set?set.cards:all;
+    let pool=set?set.cards:Regional.pool();
     if(only)pool=pool.filter(c=>qty.has(c.id));
     if(q)pool=search(q,pool);
     else if(!set&&!only){

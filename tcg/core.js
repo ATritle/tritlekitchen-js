@@ -3,7 +3,7 @@
 globalThis.Stack = (() => {
   const cents = n => Number.isFinite(n) && n>=0 ? Math.round(n*100) : null;
   const clean = s => String(s).normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase().replace(/[.’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    .toLowerCase().replace(/[.’']/g, '').replace(/[^a-z0-9\u3040-\u30ff\u3400-\u9fff]+/g, ' ').trim();
   const compact = s => clean(s).replaceAll(' ', '');
   const numberKey = s => compact(s).replace(/^([a-z]*)0+(?=\d)/, '$1');
   const byID = new Map(), bySet = new Map(), numbers = new Map();
@@ -60,6 +60,7 @@ globalThis.Stack = (() => {
   // Display sources only. A listing photo must never change the card being
   // priced, counted or matched by the scanner. Try the smaller file on error.
   function displayImages(c,large=false){
+    if(c.language)return [c.image,c.backup].filter(Boolean);
     const images=[];
     const sizes=(big,small)=>{if(large)images.push(big);images.push(small);};
     const kit=globalThis.KitArtwork?.[c.set.id];
@@ -103,7 +104,7 @@ globalThis.Stack = (() => {
     const key=compact(s);
     return key.length>=3 && titles.has(key);
   });
-  function search(input, cards=all) {
+  function search(input, cards=globalThis.Regional?.pool()||all) {
     const artist=/^(?:artist|illustrator)\s*:\s*(.*)$/i.exec(input.trim());
     if(artist)return artistSearch(artist[1],cards);
     const q = clean(input);
@@ -287,14 +288,14 @@ globalThis.Stack = (() => {
       qty += e.qty;
       ids.add(e.id);
       groups.add(byID.get(e.id).set.id);
-      const price=prices[e.id]?.variants[e.variant]?.market;
+      const price=(byID.get(e.id)?.language?byID.get(e.id).snapshot:prices[e.id])?.variants[e.variant]?.market;
       if (price==null) missing+=e.qty;
       else value+=price*e.qty;
     }
     return {qty,value,missing,unique:ids.size,sets:groups.size};
   }
   function sorted(entries,prices,sort) {
-    const unit=e=>prices[e.id]?.variants[e.variant]?.market;
+    const unit=e=>(byID.get(e.id)?.language?byID.get(e.id).snapshot:prices[e.id])?.variants[e.variant]?.market;
     return [...entries].sort((a,b)=>{
       const ca=byID.get(a.id), cb=byID.get(b.id);
       const alphabetical=ca.name.localeCompare(cb.name,'en');

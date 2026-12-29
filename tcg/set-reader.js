@@ -1,5 +1,5 @@
 'use strict';
-// Language-specific read-only set lookup. No English card IDs or prices
+// Language-specific printed set lookup. No English card IDs or prices
 // are implied by an identical illustration or a shared set abbreviation.
 globalThis.SetReader=(()=>{
   const width=384,height=536,top=488,sampleWidth=128;
@@ -18,12 +18,16 @@ globalThis.SetReader=(()=>{
     }
     return out;
   }
+  const right=(language,code)=>language==='ja'&&/^(BW|XY|CP|SC$)/i.test(code);
+  function regions(language,code){
+    return right(language,code)?[[84,504,24,16],[55,508,16,14],[88,507,16,11]]:[...boxes,inside(code,language)];
+  }
   function signature(pixels,code,language){
     const values=ink(pixels,width);
     let bytes='';
-    for(const [x,y,w,h] of [...boxes,inside(code,language)]){
+    for(const [x,y,w,h] of regions(language,code)){
       for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-        const v=values[(y+j)*width+x+i];
+        const v=values[(y+j)*width+x+i+(right(language,code)?width-sampleWidth:0)];
         bytes+=String.fromCharCode(Math.min(255,Math.max(0,128+Math.round(v*.8))));
       }
     }
@@ -34,7 +38,7 @@ globalThis.SetReader=(()=>{
     return catalog??=SetReadings.map(([language,code,name,total,encoded])=>{
       let offset=0;
       const raw=encoded?atob(encoded):'';
-      const patches=encoded?[...boxes,inside(code,language)].map(([x,y,w,h])=>{
+      const patches=encoded?regions(language,code).map(([x,y,w,h])=>{
         const vector=new Float32Array(w*h);
         let size=0;
         for(let i=0;i<vector.length;i++){
@@ -59,10 +63,10 @@ globalThis.SetReader=(()=>{
     }
     return size<10000?0:sum/Math.sqrt(size);
   }
-  function measure(pixels,language){
+  function measure(pixels,language,reverse=false){
     const data=ink(pixels,sampleWidth),scores=[];
     for(const set of entries()){
-      if(!set.patches||set.language!==language)continue;
+      if(!set.patches||set.language!==language||right(language,set.code)!==reverse)continue;
       const [mark,number]=set.patches;
       let best=0,loc=0;
       for(let y=-10;y<=10;y+=2)for(let x=-8;x<=8;x+=2){
@@ -105,18 +109,26 @@ globalThis.SetReader=(()=>{
     // Some Japanese layouts shift the number further to the right.
     // A clear, distinctive set mark can still identify the expansion.
     const distinctCode=language==='ja'&&a.mark>.62&&a.text>.78&&a.fraction>.28&&gap>.10;
-    const checked=clearFraction||distinctCode;
+    // The paired BW / XY releases can have identical marks and totals.
+    const pair=reverse&&/^(BW|XY)\d+[ab]$/i.test(a.set.code);
+    const checked=!pair&&(clearFraction||!reverse&&distinctCode);
     return {...a,gap,checked};
   }
   function fromFrame(img,language){
     const canvas=document.createElement('canvas');
     canvas.width=sampleWidth;canvas.height=height-top;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
-    ctx.drawImage(img,0,-top,width,height);
-    const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-    const pixels=new Uint8Array(rgba.length/4);
-    for(let i=0;i<pixels.length;i++)pixels[i]=.3*rgba[i*4]+.6*rgba[i*4+1]+.1*rgba[i*4+2];
-    return measure(pixels,language);
+    function side(reverse){
+      ctx.drawImage(img,reverse?sampleWidth-width:0,-top,width,height);
+      const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+      const pixels=new Uint8Array(rgba.length/4);
+      for(let i=0;i<pixels.length;i++)pixels[i]=.3*rgba[i*4]+.6*rgba[i*4+1]+.1*rgba[i*4+2];
+      return measure(pixels,language,reverse);
+    }
+    const left=side(false);
+    if(language!=='ja'||left?.checked)return left;
+    const other=side(true);
+    return other?.score>left?.score?other:left;
   }
   function lookup(language,input){
     const token=input.trim().toUpperCase().replace(/\s/g,'');
@@ -166,5 +178,5 @@ globalThis.SetReader=(()=>{
       if(leading?.mark>.6&&leading.text>.6&&leading.gap>.018)return {set:leading.set,checked:false};
     }finally{if(photo)image.close?.();}
   }
-  return {width,height,top,sampleWidth,languages,signature,entries,measure,fromFrame,identify,lookup,parse};
+  return {right,width,height,top,sampleWidth,languages,signature,entries,measure,fromFrame,identify,lookup,parse};
 })();

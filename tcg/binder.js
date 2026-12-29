@@ -27,6 +27,8 @@ globalThis.Binder=(()=>{
     return /normal|unlimited|1st.edition/i.test(value)?1:0;
   }
   function options(id){
+    const regional=Stack.byID.get(id);
+    if(regional?.language)return Regional.options(regional);
     const detailed=globalThis.Prints?.options(id);
     if(detailed)return Prints.join(id).variants;
     const mask=slots.get(id)||0,items={};
@@ -147,7 +149,7 @@ globalThis.Binder=(()=>{
     const unique=new Map();
     for(const e of entries)if(e.qty!==0)unique.set(e.variant,e);
     return [...unique.values()].sort((a,b)=>kind(a)-kind(b)).map(e=>{
-      const index=[1,2,4].indexOf(kind(e)),letter=letters[index]||'?';
+      const index=[1,2,4].indexOf(kind(e)),letter=e.variant==='standard'?'S':e.variant==='pokeball'?'P':e.variant==='masterball'?'M':letters[index]||'?';
       const code=globalThis.Prints?.badge(e);
       const title=String(globalThis.Prints?.options(e.id)?.[Prints.alias(e.variant)]?.title||e.title||names[index]||'Variant pending').replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
       if(code)return '<span class="foil special-foil foil-'+code[0]+'" title="'+title+'" aria-label="'+title+'">'+code+'</span>';
