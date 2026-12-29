@@ -57,7 +57,7 @@ globalThis.Account=(()=>{
   const errorArea='<p class="access-error" role="alert"></p>';
   function frame(title,sub,inside){
     document.body.classList.add('signed-out');
-    $('#page').innerHTML=`<section class="access"><div class="access-brand"><img src="icon.png" alt="">A&amp;A Card Vault</div>
+    $('#page').innerHTML=`<section class="access"><div class="access-brand"><img src="icon.png?v=silver1" alt="">A&amp;A Card Vault</div>
       <div class="access-panel">${title==='Sign in'?'<div class="access-art" aria-hidden="true"><img src="art/sv03.5-166.webp" alt=""><img src="art/sv03.5-199.webp" alt=""><img src="art/sv08-238.webp" alt=""></div>':''}<h1>${title}</h1><p class="access-intro">${sub}</p>
       ${inside}</div></section>`;
   }

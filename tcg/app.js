@@ -221,7 +221,7 @@ function render() {
     search:'Find a card',spotlight:'Card spotlight',results:'Scan results'};
   $('#header').innerHTML=`<div class="top">
     ${historyStack.length?round('back','Back','ChevronLeft'):''}
-    ${route.page==='home'?'<h1 class="brand"><img src="icon.png" alt="">A&amp;A Card Vault</h1>':`<h1>${esc(titles[route.page])}</h1>`}
+    ${route.page==='home'?'<h1 class="brand"><img src="icon.png?v=silver1" alt="">A&amp;A Card Vault</h1>':`<h1>${esc(titles[route.page])}</h1>`}
     ${route.page==='collection'||route.page==='wishlist'?round('refresh','Refresh prices','RefreshCw',updating?'rotating':''):''}
     ${route.page==='home'?round('find','Search cards','Search'):''}
     ${route.page==='binders'?MyBinders.header():''}
