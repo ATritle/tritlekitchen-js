@@ -684,3 +684,44 @@ input::placeholder{color:#939fb9}
   .binder-view{max-width:clamp(275px,calc((100dvh - var(--top) - var(--bottom) - 254px) * .78),360px)}
 }
 @media(min-width:970px){.binder-view{max-width:clamp(355px,calc((100dvh - 253px) * .78),580px)}}
+/* File import and print review. */
+.import-sheet .bar{position:sticky;top:0;z-index:3;background:var(--surface);border-bottom:1px solid var(--line);padding-block:14px}
+.import-sheet p,.imp-info small{font-size:14px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.imp-body{padding:18px 20px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.imp-divider{display:flex;gap:10px;align-items:center;font-size:13px;font-weight:650;color:var(--muted)}
+.imp-divider:before,.imp-divider:after{content:"";flex:1;height:1px;background:var(--line)}
+.imp-body>.secondary{margin-top:0}
+.imp-intro,.imp-item{display:flex;align-items:flex-start;gap:13px}
+.imp-intro>svg{box-sizing:content-box;padding:11px;background:#232e50;border-radius:15px;flex:none;color:var(--primary)}
+.imp-intro p,.imp-source p{margin-top:5px}
+.imp-source,.imp-item{background:var(--soft);border-radius:15px;padding:14px;overflow-wrap:anywhere}
+.imp-item{align-items:center}
+.imp-item .art{width:61px;flex:none}
+.imp-body details{border-top:1px solid var(--line);padding-top:10px}
+.imp-body summary{font-size:15px;color:var(--primary);font-weight:650;cursor:pointer;padding-block:7px}
+.imp-body .imp-foot{font-size:13px}
+.imp-body label{display:grid;gap:6px;font-size:13px;color:var(--muted);font-weight:650;min-width:0}
+.imp-body :is(input,textarea,select){color:var(--ink);appearance:auto;font-weight:500;font-size:16px;font-family:inherit;max-width:100%;width:100%;min-width:0;min-height:45px;border:1px solid var(--line);background:var(--soft);padding:8px;border-radius:11px;text-overflow:ellipsis}
+.imp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.imp-file,.imp-row{display:flex;width:100%;align-items:center;justify-content:space-between;gap:9px;text-align:left;min-width:0;overflow-wrap:anywhere}
+.imp-file{font-size:14px;margin-block:-6px}
+.imp-file .link,.imp-row>svg,.imp-row>b{flex:none}
+.imp-file>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.imp-tabs{display:flex;gap:3px;padding:4px;background:var(--bg);border-radius:14px}
+.imp-tabs button{flex:1;border-radius:10px;min-height:40px;font-size:13px;gap:4px;flex-wrap:wrap;color:var(--muted)}
+.imp-tabs button[aria-pressed=true]{background:var(--soft);color:var(--ink)}
+.imp-tabs b{color:var(--primary);font-variant-numeric:tabular-nums}
+.imp-row{min-height:62px;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
+.imp-row>svg{color:var(--muted)}
+.imp-info{display:grid;gap:3px;flex:1;min-width:0}
+.imp-info small{font-weight:450;font-size:13px}
+.import-sheet .imp-ready{color:var(--success)}
+.import-sheet .imp-review{color:#ffcd85}
+.import-sheet .imp-error{color:#ffb5b0;text-align:left}
+.import-sheet .savebar p{font-size:13px;text-align:center;margin-bottom:9px}
+.import-sheet .savebar{z-index:2}
+#imp-hits{max-height:29dvh;overflow:auto;overscroll-behavior:contain}
+#imp-hits:empty,#imp-card:empty{display:none}
+#imp-card label{margin-top:12px}
+@media(max-width:365px){.imp-body{padding:14px}.imp-tabs button{font-size:12px}.imp-intro>svg{padding:7px;width:24px}}
+

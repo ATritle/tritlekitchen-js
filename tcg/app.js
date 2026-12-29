@@ -64,6 +64,10 @@ async function start() {
   try {await Batch.restore();}
   catch {notify('Could not open the draft on this device. Check available storage.',true);}
   render();
+  if(location.hash==='#import'&&!bridge){
+    history.replaceState(history.state,'',location.pathname+location.search);
+    ImportSheet.start();
+  }
   refresh([...new Set([...state.entries.map(e=>e.id),...state.wishlist,...spotlight.slice(0,6)])],false);
 }
 function notify(text,warning=false) {
@@ -790,6 +794,7 @@ function settings() {
   openSheet(titlebar('Settings')+`<div class="options">${Account.settingsBlock()}
     <button data-do="hide">Hide collection value <span class="switch ${state.hidden?'active':''}"></span></button>
     <button data-do="refresh">Refresh saved prices ${icon('RefreshCw',18)}</button>
+    <button data-do="import">Import collection ${icon('ArrowUp',19)}</button>
     <button data-do="export" ${state.entries.length?'':'disabled'}>Export collection as CSV ${icon('FileDown',19)}</button>
     <h3>Card scanner</h3>
     ${bridge?'':`<button data-do="learn-settings">Holder corrections <span>${HolderLearning.active?count(HolderLearning.count,'example'):'Off'} ${icon('ChevronRight',16)}</span></button>`}
@@ -1014,6 +1019,7 @@ document.addEventListener('click',event=>{
         <button class="danger" data-do="learn-confirm">Clear examples</button><button data-do="learn-settings">Keep examples</button></div>`);break;
     case 'learn-confirm':showLearning(!HolderLearning.clear());break;
     case 'retry-camera':scan(true);break;
+    case 'import':ImportSheet.start();break;
     case 'export':exportCSV();break;
     case 'find':navigate({page:'search',language:$('#viewfinder')&&scanLanguage()!=='auto'?scanLanguage():undefined});$('#query').focus();break;
     case 'search-mode':
@@ -1128,6 +1134,7 @@ document.addEventListener('error',event=>{
   img.remove();
 },true);
 function dismissDetail(){
+  if(sheet.classList.contains('import-sheet'))return ImportSheet.dismiss();
   if(sheet.classList.contains('edit-prompt'))return showDetail();
   if(sheet.classList.contains('detail'))return leaveEntry(closeSheet);
   Batch.dismiss();

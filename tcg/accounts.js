@@ -16,6 +16,11 @@ globalThis.Account=(()=>{
     size:'Your collection exceeds the sync limit. Your local changes are still here.',
     snapshot:'Some cards could not be synced. Check your saved entries.',
     storage:'Local storage is unavailable. Keep this page open until sync finishes.',
+    profileLink:'Use a public Rare Candy profile or Collectr Showcase link.',
+    collectrPrivate:'Collectr is not showing this portfolio to visitors. Check the link from Portfolio Sharing in a private browser tab.',
+    collectrError:'Could not read this public Showcase. Try again later or use a file.',
+    profilePrivate:'That Rare Candy profile is private or unavailable. Check the link and sharing settings.',
+    profileError:'Could not read the full public collection. Try again later or use a file.',
     unavailable:'Cannot reach Card Vault. Check your connection and try again.'
   };
   let renewing;
@@ -36,7 +41,7 @@ globalThis.Account=(()=>{
     // An iPhone can leave a tab suspended longer than its access session.
     // Renew the token without replacing unsynced edits or their base revision.
     if(result.error==='expired'&&retry&&ready&&!closed&&DeviceLogin.enabled()&&
-       ['load','save','password','sales'].includes(action)){
+       ['load','save','password','sales','profile'].includes(action)){
       renewing??=DeviceLogin.restore(api).finally(()=>{renewing=null;});
       const {auth}=await renewing;
       if(auth.uid===uid&&ready&&!closed){
@@ -128,6 +133,11 @@ globalThis.Account=(()=>{
     return {entries:state.entries,wishlist:state.wishlist,hidden:!!state.hidden,
       scanMode:state.scanMode||'holder',autoScan:state.autoScan!==false,batchScan:state.batchScan!==false,
       lastBatch:state.lastBatch||null,draft:rows.length?{id:saved.id,items:rows}:null,binders:state.binders};
+  }
+  // Keep bulk imports within the account worker's save request limit.
+  function fits(entries){
+    const body={rev:revision,value:{...snapshot(),entries}};
+    return new TextEncoder().encode(JSON.stringify(body)).length<=1800000;
   }
   function changed() {
     if(!ready||closed)return;
@@ -376,6 +386,6 @@ globalThis.Account=(()=>{
   });
   addEventListener('online',flush);
   document.addEventListener('visibilitychange',()=>{if(ready)flush();});
-  return {begin,changed,settingsBlock,sales:product=>api('sales',{product}),
+  return {begin,changed,fits,settingsBlock,profile:(username,cursor,source)=>api('profile',{username,cursor,source}),sales:product=>api('sales',{product}),
     get owner(){return uid;},get active(){return ready&&!closed;},flush};
 })();
