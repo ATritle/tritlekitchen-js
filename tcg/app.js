@@ -228,7 +228,7 @@ function render() {
     ${route.page==='binders'?MyBinders.header():''}
     ${route.page!=='search'?round('settings','Settings','Settings'):''}
     </div>`;
-  const searchBox=(placeholder='Search cards, numbers or sets')=>`<label class="search">${icon('Search',20)}<input id="query" type="search" autocomplete="off" autocapitalize="off" placeholder="${placeholder}" aria-label="${placeholder}" value="${esc(route.q)}"></label>`;
+  const searchBox=(placeholder='Pokémon, number, set or illustrator')=>`<label class="search">${icon('Search',20)}<input id="query" type="search" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="off" placeholder="${placeholder}" aria-label="${placeholder}" value="${esc(route.q)}"></label>`;
   let prefix='';
   if (route.page==='home') { $('#page').innerHTML=home(); return; }
   if (route.page==='binders') { $('#page').innerHTML=MyBinders.view(); return; }
@@ -251,7 +251,7 @@ function render() {
     prefix+='<div class="segmented search-modes" role="group" aria-label="Search by">'+
       ['Cards','Illustrator'].map((name,i)=>`<button data-do="search-mode" data-id="${i}" aria-pressed="${i===Number(!!route.artist)}" class="${i===Number(!!route.artist)?'on':''}">${name}</button>`).join('')+'</div>';
   }
-  if(route.page==='search'&&!route.artist)prefix+=`<div class="row era-picker"><label class="chip">${esc(SetReader.languages[route.language]||'All languages')}${icon('ChevronDown',15)}
+  if(route.page==='search')prefix+=`<div class="row era-picker"><label class="chip">${esc(SetReader.languages[route.language]||'All languages')}${icon('ChevronDown',15)}
     <select id="card-language" aria-label="Card search language"><option value="">All languages</option>${languageOptions(route.language)}</select></label></div>`;
   if (route.page!=='spotlight') prefix+=searchBox(route.page==='sets'?'Search sets, codes or series':route.page==='results'?'Search all cards instead':route.artist?'Search by illustrator name':route.page==='search'?undefined:'Card, number, set or illustrator');
   $('#page').innerHTML=prefix+'<div id="contents"></div>';
@@ -261,7 +261,7 @@ function renderContents(){
   const p=route.page, q=(route.q||'').trim(), noResults=empty('No matches',route.artist?'Try part of the illustrator’s name.':'Try another name or card number.','Search');
   let body='';
   if(route.artist&&!q){
-    const artists=Stack.illustrators;
+    const artists=route.language?Stack.illustrators.map(a=>({name:a.name,cards:a.cards.filter(c=>(c.language||'en')===route.language)})).filter(a=>a.cards.length):Stack.illustrators;
     body=`<div class="row controls"><small>${count(artists.length,'illustrator')}</small></div><div class="artist-list">`+
       artists.map(a=>`<button data-do="artist" data-id="${esc(a.name)}"><span>${esc(a.name)}</span><small>${count(a.cards.length,'card')}</small>${icon('ChevronRight',15)}</button>`).join('')+'</div>';
   } else if (p==='sets') {
@@ -291,8 +291,8 @@ function renderContents(){
     else if (p==='wishlist') cards=state.wishlist.map(id=>byID.get(id));
     else if(p==='search'&&!q&&route.language&&route.language!=='en')cards=Regional.pool(route.language);
     else if (p==='spotlight'||p==='search'&&!q) cards=spotlight.map(id=>byID.get(id));
-    if(q&&!route.artist&&route.language&&!cards&&route.page!=='sets')cards=Regional.pool(route.language);
-    if (q) cards=route.artist?Stack.artistSearch(q,cards,route.exactArtist):search(q,cards);
+    if(q&&route.language&&!cards&&route.page!=='sets')cards=Regional.pool(route.language);
+    if (q) cards=route.artist?Stack.mixLanguages(Stack.artistSearch(q,cards,route.exactArtist)):search(q,cards);
     if (p==='search'&&!q&&(!route.language||route.language==='en')) body+=section('Card spotlight');
     else if (p==='results'&&!q && cards.length) {
       const c=cards.shift(), price=quoteFor(c.id,route.finish);
@@ -1063,7 +1063,7 @@ document.addEventListener('click',event=>{
       }
       $('#query').focus();break;
     case 'artist':{
-      const open=()=>navigate({page:'search',artist:true,exactArtist:true,q:id});
+      const open=()=>navigate({page:'search',artist:true,exactArtist:true,q:id,language:route.artist?route.language:undefined});
       if(sheet.open)leaveEntry(open);else open();
       break;
     }

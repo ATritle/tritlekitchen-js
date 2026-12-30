@@ -17,6 +17,7 @@ See each card for a direct price link where available. The eBay link
 opens a search. Check language, set, condition and printing in the results.
 
 Card reference data
+Multilingual species names from https://github.com/PokeAPI/pokeapi/blob/master/data/v2/csv/pokemon_species_names.csv
 https://tcgdex.dev/
 https://www.pokemon-card.com/
 https://asia.pokemon-card.com/tw/

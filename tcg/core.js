@@ -43,19 +43,86 @@ globalThis.Stack = (() => {
   }).reverse();
   const all = sets.flatMap(s=>s.cards);
   const artistKey=s=>s.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]/gu,'');
-  const illustrators=[];
-  for(const [name,ids] of globalThis.CardIllustrators||[]){
-    const cards=ids.map(id=>byID.get(id)).filter(Boolean);
-    if(!cards.length)continue;
-    for(const card of cards)card.illustrator=name;
-    illustrators.push({name,key:artistKey(name),cards});
+  const illustrators=[],byArtist=new Map();
+  const species=new Map(),aliases=new Map();
+  const speciesKey=s=>compact(s.replaceAll('♀',' female').replaceAll('♂',' male'));
+  const searchPool=()=>globalThis.Regional?.pool()||all;
+  // Search metadata is separate from the title keys used for camera matching.
+  function registerSearch(dictionary,credits){
+    for(const [names,titles] of dictionary){
+      const keys=[...new Set(names.map(compact))];
+      for(const key of new Set([...keys,...names.map(speciesKey)])){
+        if(!species.has(key))species.set(key,new Set());
+        for(const title of titles)species.get(key).add(title);
+      }
+      for(const title of titles){
+        const suffix=compact(title).match(/(?:vunion|vstar|vmax|gx|ex|v|break)$/)?.[0]||'';
+        const terms=keys.map(k=>k+suffix).join(' ');
+        aliases.set(title,aliases.has(title)?aliases.get(title)+' '+terms:terms);
+      }
+    }
+    for(const [name,ids] of credits){
+      const key=artistKey(name);
+      for(const id of ids){
+        const c=byID.get(id);
+        if(!c||c.illustrator)continue;
+        if(!byArtist.has(key))byArtist.set(key,{name,key,cards:[]});
+        const artist=byArtist.get(key);
+        c.illustrator=artist.name;
+        artist.cards.push(c);
+      }
+    }
+    illustrators.splice(0,illustrators.length,...byArtist.values());
+    illustrators.sort((a,b)=>a.key.localeCompare(b.key,'en'));
   }
-  illustrators.sort((a,b)=>a.key.localeCompare(b.key,'en'));
-  function artistSearch(input,pool=all,exact=false){
+  registerSearch([],globalThis.CardIllustrators||[]);
+  function artistSearch(input,pool=searchPool(),exact=false){
     const parts=input.trim().split(/\s+/).map(artistKey).filter(Boolean);
     if(!parts.length&&!exact)return [];
-    const names=new Set(illustrators.filter(a=>exact?a.name===input:parts.every(p=>a.key.includes(p))).map(a=>a.name));
+    if(exact){
+      const name=byArtist.get(artistKey(input))?.name;
+      return name?pool.filter(c=>c.illustrator===name):[];
+    }
+    const names=new Set(illustrators.filter(a=>parts.every(p=>a.key.includes(p))).map(a=>a.name));
     return pool.filter(c=>names.has(c.illustrator));
+  }
+  // Keep each language's ranking and bring all available languages onto page one.
+  function mixLanguages(cards){
+    const groups=new Map();
+    for(const c of cards){
+      const lang=c.language||'en';
+      if(!groups.has(lang))groups.set(lang,[]);
+      groups.get(lang).push(c);
+    }
+    if(groups.size<2)return cards;
+    const out=[];
+    for(let i=0;out.length<cards.length;i++)for(const group of groups.values())if(group[i])out.push(group[i]);
+    return out;
+  }
+  const forms=[
+    /^(?:alolan|アローラ|阿罗拉|阿羅拉)/u,/^(?:galarian|ガラル|伽勒尔|伽勒爾)/u,
+    /^(?:hisuian|ヒスイ|洗翠)/u,/^(?:paldean|パルデア|帕底亚|帕底亞)/u,
+    /^(?:mega|メガ|超级|超級)/u,/^(?:radiant|かがやく|光辉|光輝)/u
+  ];
+  function speciesSearch(input,cards){
+    const key=speciesKey(input);
+    let titles=species.get(key),form,suffix;
+    if(!titles){
+      const name=input.normalize('NFKC').toLowerCase().trim();
+      form=forms.find(f=>f.test(name));
+      const base=form?name.replace(form,''):name;
+      titles=species.get(speciesKey(base));
+      if(!titles){
+        suffix=base.match(/(?:v-?union|vstar|vmax|gx|ex|v|break)$/)?.[0];
+        if(!suffix)return;
+        titles=species.get(speciesKey(base.slice(0,-suffix.length)));
+      }
+    }
+    if(!titles)return;
+    const ending=suffix&&compact(suffix);
+    const hits=cards.filter(c=>titles.has(c.name)&&(!ending||c.key.endsWith(ending))&&
+      (!form||form.test(c.name.normalize('NFKC').toLowerCase())));
+    return mixLanguages(hits.sort((a,b)=>Number(b.key===key)-Number(a.key===key)));
   }
   // Display sources only. A listing photo must never change the card being
   // priced, counted or matched by the scanner. Try the smaller file on error.
@@ -104,23 +171,33 @@ globalThis.Stack = (() => {
     const key=compact(s);
     return key.length>=3 && titles.has(key);
   });
-  function search(input, cards=globalThis.Regional?.pool()||all) {
+  function search(input,cards=searchPool()) {
     const artist=/^(?:artist|illustrator)\s*:\s*(.*)$/i.exec(input.trim());
     if(artist)return artistSearch(artist[1],cards);
     const q = clean(input);
     if (!q) return artistKey(input)?artistSearch(input,cards):cards;
     if (byID.has(input.trim()) && cards.includes(byID.get(input.trim()))) return [byID.get(input.trim())];
+    const pokemon=speciesSearch(input,cards);
+    if(pokemon)return pokemon;
+    // An exact credit must stay discoverable even when it also matches a
+    // card number or part of a title. Keep those ordinary hits as well.
+    const fullName=artistKey(input);
+    const credit=byArtist.has(fullName);
     const parts = q.split(' ').map(p=>({p,num:/^\d+$/.test(p),key:numberKey(p)}));
     const query = compact(q);
     const exactCode=parts.length>1&&knownCodes.has(parts[0].p.toUpperCase())&&parts[1].num;
     const results=cards.filter(c => parts.every(({p,num,key}) => {
       if (num) return c.digits === key || String(c.set.official) === String(+p) ||
-        c.set.key.split(' ').includes(p) || c.key.includes(p);
-      return c.key.includes(p) || c.set.key.includes(p) || c.digits === key;
+        c.set.key.split(' ').includes(p) || c.key.includes(p) || aliases.get(c.name)?.includes(p);
+      return c.key.includes(p) || c.set.key.includes(p) || c.digits === key || aliases.get(c.name)?.includes(p);
     })).sort((a,b) => (exactCode?Number(b.set.code===parts[0].p.toUpperCase())-Number(a.set.code===parts[0].p.toUpperCase()):0) ||
       Number(b.key === query)-Number(a.key === query) ||
       Number(b.key.startsWith(parts[0].p))-Number(a.key.startsWith(parts[0].p)) || Number(!!b.image)-Number(!!a.image));
-    return results.length||query.length<3?results:artistSearch(input,cards);
+    if(credit){
+      const hits=artistSearch(input,cards);
+      if(hits.length)return [...new Set([...mixLanguages(hits),...results])];
+    }
+    return results.length||query.length<3?results:mixLanguages(artistSearch(input,cards));
   }
 
   // Allow one OCR substitution/insertion/deletion in a reasonably long name.
@@ -309,6 +386,6 @@ globalThis.Stack = (() => {
       }
     });
   }
-  return {all,sets,series,byID,bySet,search,illustrators,artistSearch,hasTitle,recognize,exactPrint,prioritizeSet,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted,holoOnly,finishQuote,displayImages};
+  return {all,sets,series,byID,bySet,search,illustrators,artistSearch,registerSearch,mixLanguages,hasTitle,recognize,exactPrint,prioritizeSet,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted,holoOnly,finishQuote,displayImages};
 })();
 
