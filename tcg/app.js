@@ -431,7 +431,9 @@ async function refresh(ids,manual=true){
   await Promise.all([run(),run()]);
   if(manual) updating=false;
   save();
-  if (!$('#query')?.matches(':focus') && !sheet.open) renderKeepingScroll();
+  // Binder pockets have no prices. Replacing them when background quotes
+  // finish can detach a card partway through a long press or swipe.
+  if (route.page!=='binders' && !$('#query')?.matches(':focus') && !sheet.open) renderKeepingScroll();
   if (manual) notify(failed?count(failed,'price')+' couldn’t refresh. Kept saved data.':'Prices refreshed',!!failed);
 }
 function renderKeepingScroll(){

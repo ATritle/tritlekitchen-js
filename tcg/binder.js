@@ -207,5 +207,35 @@ globalThis.Binder=(()=>{
     }
     return '<span class="checklist">'+row('Cards owned',cards,totalCards,'unique-track')+row('Master set',done,total,'master-track')+'</span>';
   }
-  return {kind,options,variants,plan,inventory,missing,tracker,normalizeFinishes,applyVariants,maxQty,progress,badges,checklist,era,order,eras,mask:id=>slots.get(id)||0};
+  // A pocket can hold a catalog ID or a planned variant. Move the original
+  // values together and never mutate either saved layout before the write.
+  function movePockets(source,from,indices,target,to){
+    const same=target.id===source.id;
+    const slots=[...new Set(indices)].sort((a,b)=>a-b);
+    const cards=slots.map(i=>source.pages[from]?.[i]);
+    if(!cards.length||cards.some(c=>!c))throw Error('Select cards from one page.');
+    const cleared=source.pages[from].slice();
+    for(const i of slots)cleared[i]=null;
+    const sourcePages=source.pages.slice();
+    sourcePages[from]=cleared;
+    const pages=same?sourcePages:target.pages.slice();
+    if(to===null){
+      // Insert after the source page in this binder, or append to another.
+      to=same?from+1:pages.length;
+      const size=target.size||9;
+      const added=Array.from({length:Math.ceil(cards.length/size)},()=>Array(size).fill(null));
+      cards.forEach((card,i)=>{added[Math.floor(i/size)][i%size]=card;});
+      pages.splice(to,0,...added);
+    }else{
+      if(!pages[to]||same&&to===from)throw Error('Choose another page.');
+      const page=pages[to].slice();
+      let n=0;
+      for(let i=0;i<page.length&&n<cards.length;i++)if(page[i]===null)page[i]=cards[n++];
+      if(n<cards.length)throw Error('Choose a page with enough empty pockets.');
+      pages[to]=page;
+    }
+    const destination={...target,pages};
+    return {source:same?destination:{...source,pages:sourcePages},target:destination,page:to};
+  }
+  return {kind,options,variants,plan,inventory,missing,tracker,normalizeFinishes,applyVariants,maxQty,progress,badges,checklist,era,order,eras,mask:id=>slots.get(id)||0,movePockets};
 })();
