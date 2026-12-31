@@ -67,38 +67,75 @@ globalThis.MyBinders=(()=>{
         <small>${used?`${have} of ${used} owned · ${size-used} empty`:'Tap a pocket to choose a card'}</small></div>
         ${book?round('binder-edit','Edit binder','Pencil'):'<button class="link save-book" data-do="binder-new">Save binder</button>'}
       </div>
-      <div class="binder-page" data-theme="${themeOf(book)}" data-size="${size}" style="--cols:${columns}" aria-label="Page ${page+1} of ${total}">
-        <div class="binding" aria-hidden="true"><i></i><i></i><i></i></div>
-        ${pockets.map((p,i)=>{
-          const id=idOf(p),card=byID.get(id),n=quantity(held,p),title=titleOf(p);
-          const mark=title?'<span class="planned-mark">'+Binder.badges([{id,variant:p.variant,title}])+'</span>':'';
-          const label=card?[card.name,card.set.name,number(card),title,status(n)].filter(Boolean).join(', '):id?'Unavailable card':'Add a card';
-          return `<button class="pocket ${id?'filled':''}" data-do="binder-slot" data-id="${i}" aria-label="Pocket ${i+1}, ${esc(label)}">
-            ${card?cardImage(card)+mark+badgeFor(n,true):id?'<span>Unavailable</span>':`<span class="slot-number">${i+1}</span><span class="slot-plus">${icon('Plus',21)}</span>`}
-          </button>`;
-        }).join('')}
+      <div class="binder-stage">
+        <button class="page-arrow" data-do="binder-prev" aria-label="Previous page" ${page===0?'disabled':''}>${icon('ChevronLeft',26)}</button>
+        <div class="binder-page" role="group" data-theme="${themeOf(book)}" data-size="${size}" style="--cols:${columns}" aria-label="Page ${page+1} of ${total}">
+          <div class="binding" aria-hidden="true"><i></i><i></i><i></i></div>
+          ${pockets.map((p,i)=>{
+            const id=idOf(p),card=byID.get(id),n=quantity(held,p),title=titleOf(p);
+            const mark=title?'<span class="planned-mark">'+Binder.badges([{id,variant:p.variant,title}])+'</span>':'';
+            const label=card?[card.name,card.set.name,number(card),title,status(n)].filter(Boolean).join(', '):id?'Unavailable card':'Add a card';
+            return `<button class="pocket ${id?'filled':''}" data-do="binder-slot" data-id="${i}" aria-label="Pocket ${i+1}, ${esc(label)}">
+              ${card?cardImage(card)+mark+badgeFor(n,true):id?'<span>Unavailable</span>':`<span class="slot-number">${i+1}</span><span class="slot-plus">${icon('Plus',21)}</span>`}
+            </button>`;
+          }).join('')}
+        </div>
+        <button class="page-arrow" data-do="binder-next" aria-label="Next page" ${page+1===total?'disabled':''}>${icon('ChevronRight',26)}</button>
       </div>
       <div class="book-pages">
-        <button data-do="binder-prev" aria-label="Previous page" ${page===0?'disabled':''}>${icon('ChevronLeft',20)}</button>
         <label class="jump-page">Page ${page+1} <small>of ${total}</small>${total>1?icon('ChevronDown',14)+
           '<select id="jump-page" aria-label="Go to binder page">'+book.pages.map((_,i)=>`<option value="${i}" ${page===i?'selected':''}>Page ${i+1}</option>`).join('')+'</select>':''}</label>
-        <button data-do="binder-next" aria-label="Next page" ${page+1===total?'disabled':''}>${icon('ChevronRight',20)}</button>
         <button data-do="binder-add-page" class="link" title="Insert a blank page after page ${page+1}">${icon('Plus',17)} Add page</button>
       </div>
       <p class="note binder-help">${book?'Pages save automatically. ':''}Adding a card here won’t change your owned count.</p>
     </section>`;
   }
+  // Start on the page itself, including a filled or empty pocket. A tap
+  // still opens that pocket, and vertical motion stays with the browser.
+  const root=document.getElementById('page');
+  let swipe;
+  root.addEventListener('touchstart',e=>{
+    swipe=null;
+    const page=e.target.closest('.binder-page');
+    if(!page||saving||sheet.open||e.touches.length!==1)return;
+    const t=e.touches[0];
+    swipe={page,x:t.clientX,y:t.clientY,id:t.identifier};
+  },{passive:true});
+  root.addEventListener('touchcancel',()=>{swipe=null;},{passive:true});
+  root.addEventListener('touchend',e=>{
+    const start=swipe;
+    swipe=null;
+    if(!start||!start.page.isConnected||sheet.open||e.touches.length)return;
+    const t=e.changedTouches[0];
+    if(!t||t.identifier!==start.id)return;
+    const dx=t.clientX-start.x,dy=t.clientY-start.y;
+    if(Math.abs(dx)<42||Math.abs(dx)<Math.abs(dy)*1.5)return;
+    if(e.cancelable)e.preventDefault();
+    action(dx<0?'binder-next':'binder-prev');
+  },{passive:false});
   document.addEventListener('change',e=>{
-    if(e.target.id==='jump-page'&&!saving)show(current(),Number(e.target.value));
+    if(e.target.id==='jump-page'&&!saving)turnTo(Number(e.target.value));
   });
-  function show(book,page){
+  function turnTo(page){
+    const book=current();
+    if(!book?.pages[page])return;
+    const direction=page>pageOf(book)?'next':'prev';
+    const focus=document.activeElement?.closest('.page-arrow,#jump-page');
+    show(book,page,true);
+    root.querySelector('.binder-page').dataset.turn=direction;
+    if(focus){
+      const target=focus.id?null:root.querySelector('.page-arrow[data-do="'+focus.dataset.do+'"]:enabled');
+      (target||root.querySelector('#jump-page'))?.focus({preventScroll:true});
+    }
+  }
+  function show(book,page,keepScroll=false){
     if(state.binderView?.id!==book?.id||state.binderView?.page!==page){
       state.binderView={id:book?.id,page};
       save();
     }
     closeSheet();
     render();
-    window.scrollTo(0,0);
+    if(!keepScroll)window.scrollTo(0,0);
   }
   // Use the same serialized device writes as card edits. A failed write
   // leaves the previous layout in place and the editor open for a retry.
@@ -261,8 +298,8 @@ globalThis.MyBinders=(()=>{
       case 'binder-edit':return edit(book);
       case 'binder-list':return choose();
       case 'binder-select':return show(books().find(b=>b.id===id),0);
-      case 'binder-prev':if(page>0)show(book,page-1);return;
-      case 'binder-next':if(page+1<book?.pages.length)show(book,page+1);return;
+      case 'binder-prev':return turnTo(page-1);
+      case 'binder-next':return turnTo(page+1);
       case 'binder-add-page':{
         const b=book||fresh('My first binder');
         const pages=b.pages.slice(),next=page+1;

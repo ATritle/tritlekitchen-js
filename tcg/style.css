@@ -620,6 +620,19 @@ input::placeholder{color:#939fb9}
 .book-head strong{font-size:20px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .book-choice svg,.book-head .round{color:var(--primary)}
 .save-book,.new-book{background:#222f59;border-radius:12px;flex:none;padding:0 12px}
+/* Use the margins for page turns, keeping both hit areas off the pockets. */
+.binder-stage{display:grid;align-items:center;grid-template-columns:44px minmax(0,1fr) 44px;gap:clamp(0px,10vw - 44px,12px);margin-inline:max(-56px,50% - 50vw)}
+.page-arrow{position:relative;height:88px;width:44px;border-radius:22px;color:var(--primary)}
+.page-arrow:before{content:"";position:absolute;inset:12px 6px;border-radius:18px;background:var(--surface);border:1px solid var(--line)}
+.page-arrow svg{position:relative;stroke-width:2.5}
+.page-arrow:enabled:active:before{background:var(--soft)}
+@media(hover:hover){.page-arrow:enabled:hover:before{border-color:var(--primary);background:var(--soft)}}
+.binder-stage .binder-page{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;container-type:inline-size}
+@media(prefers-reduced-motion:no-preference){
+  .binder-page[data-turn]{animation:page-turn .15s ease-out}
+  .binder-page[data-turn=prev]{--turn-offset:-9px}
+  @keyframes page-turn{from{opacity:.75;transform:translateX(var(--turn-offset,9px))}}
+}
 .binder-page{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,1.8vw,10px);padding:10px 10px 10px 22px;border-radius:11px 18px 18px 11px;border:1px solid #425783;background:linear-gradient(90deg,#354773 0,#212e4e 12px,#101933 15px,transparent 17px),linear-gradient(145deg,#2a3b61,#1c2a4a 60%,#263350);box-shadow:inset 0 1px 0 #8494ca45,0 3px 0 -1px #647498,0 6px 0 -2px #2b3b64,0 12px 20px #04091675}
 .binding{position:absolute;inset:10px auto 10px -6px;display:grid;grid-template-rows:repeat(3,1fr);align-items:center}
 .binding i{width:17px;height:8px;border-radius:4px;background:linear-gradient(#435579,#d5e1ff 25%,#a5b5d7 50%,#617697 80%,#273455);box-shadow:1px 2px 3px #030c22,2px 0 0 2px #101828}
@@ -635,8 +648,6 @@ input::placeholder{color:#939fb9}
 .pocket-state svg{stroke-width:3}
 .pocket>.pocket-state{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);z-index:1;box-shadow:0 1px 5px #03071980}
 .book-pages{margin-top:16px;gap:4px;font-weight:690;font-size:14px}
-.book-pages>button:not(.link){width:40px;height:40px;color:var(--primary);background:var(--surface);border-radius:50%}
-.book-pages>span{text-align:center;min-width:88px}
 .book-pages small{display:inline;font-size:inherit}
 .book-pages .link{margin-left:auto;min-height:44px}
 .binder-help{margin:5px 0;text-align:center;font-size:12px;text-wrap:balance}
@@ -760,15 +771,30 @@ input::placeholder{color:#939fb9}
 .binder-page .slot-number,.binder-page .slot-plus{color:var(--accent)}
 .jump-page{position:relative;display:flex;gap:3px;align-items:center;justify-content:center;min-height:42px;font-variant-numeric:tabular-nums}
 .jump-page select{position:absolute;inset:0;opacity:0;width:100%;font-size:16px}
+.jump-page:has(:focus-visible){outline:2px solid var(--primary);outline-offset:3px;border-radius:6px}
 .jump-page svg{color:var(--primary)}
 .planned-mark{position:absolute;top:4px;right:4px;display:flex;z-index:1;filter:drop-shadow(0 1px 2px #070b15)}
 .binder-page:is([data-size="12"],[data-size="16"]) .pocket-state{font-size:10px;padding:3px 4px;gap:1px}
-@media(max-width:365px){
-  .book-pages{gap:2px;font-size:12px}
-  .book-pages>button:not(.link){width:35px;height:36px}
-  .book-pages .link{font-size:12px}
+@media(max-width:460px){
+  .binder-stage .binder-page{padding:8px 8px 8px 18px;gap:5px}
+  .binder-stage .binding{left:-3px}
+}
+@container (max-width:305px){
+  .pocket>.pocket-state{font-size:10px;padding:3px 4px;gap:2px}
   .binder-page:is([data-size="12"],[data-size="16"]) .pocket-state :is(i,svg){display:none}
   .binder-page:is([data-size="12"],[data-size="16"]) .pocket-state{font-size:9px;padding:2px}
+}
+@container (max-width:230px){
+  .slot-number{top:4px;left:6px;font-size:10px}
+  .slot-plus{width:26px;height:26px}
+  .slot-plus svg{width:16px;height:16px}
+  .pocket>.pocket-state :is(i,svg){display:none}
+  .pocket>.pocket-state{font-size:9px;padding:2px}
+  .binder-page:is([data-size="12"],[data-size="16"]) .pocket-state{font-size:8px;padding:2px 1px}
+}
+@media(max-width:365px){
+  .book-pages{gap:2px;font-size:12px}
+  .book-pages .link{font-size:12px}
   .colors span:before{width:11px;height:11px}
   .book-picks.colors span{font-size:11px;gap:3px}
 }
