@@ -207,6 +207,16 @@ globalThis.Binder=(()=>{
     }
     return '<span class="checklist">'+row('Cards owned',cards,totalCards,'unique-track')+row('Master set',done,total,'master-track')+'</span>';
   }
+  // Swap the complete pocket values, including nulls and planned variants.
+  function swapPockets(book,page,from,to){
+    const row=book.pages[page];
+    if(!row||![from,to].every(i=>Number.isInteger(i)&&i>=0&&i<row.length)||
+        !row[from]||from===to)return book;
+    const pages=book.pages.slice(),next=row.slice();
+    [next[from],next[to]]=[row[to],row[from]];
+    pages[page]=next;
+    return {...book,pages};
+  }
   // A pocket can hold a catalog ID or a planned variant. Move the original
   // values together and never mutate either saved layout before the write.
   function movePockets(source,from,indices,target,to){
@@ -237,5 +247,5 @@ globalThis.Binder=(()=>{
     const destination={...target,pages};
     return {source:same?destination:{...source,pages:sourcePages},target:destination,page:to};
   }
-  return {kind,options,variants,plan,inventory,missing,tracker,normalizeFinishes,applyVariants,maxQty,progress,badges,checklist,era,order,eras,mask:id=>slots.get(id)||0,movePockets};
+  return {kind,options,variants,plan,inventory,missing,tracker,normalizeFinishes,applyVariants,maxQty,progress,badges,checklist,era,order,eras,mask:id=>slots.get(id)||0,movePockets,swapPockets};
 })();

@@ -127,32 +127,99 @@ globalThis.MyBinders=(()=>{
           '<select id="jump-page" aria-label="Go to binder page">'+book.pages.map((_,i)=>`<option value="${i}" ${page===i?'selected':''}>Page ${i+1}</option>`).join('')+'</select>':''}</label>
         <button data-do="binder-add-page" class="link" title="Insert a blank page after page ${page+1}">${icon('Plus',17)} Add page</button>
       </div>
-      <p class="note binder-help">${used?'Press and hold a card to move it. ':''}Adding a card here won’t change your owned count.</p>`}
+      <p class="note binder-help">${used?'Hold a card, then drag to move or swap. Release without dragging to select.':'Adding a card here won’t change your owned count.'}</p>`}
     </section>`;
   }
-  // Start on the page itself, including a filled or empty pocket. A tap
-  // still opens that pocket, and vertical motion stays with the browser.
+  // Quick finger movements are page swipes or scrolling. After a brief
+  // pause, movement drags the card. A stationary hold selects on release.
   const root=document.getElementById('page');
   let swipe,hold,heldUntil=0;
   function stopHold(){
-    if(hold)clearTimeout(hold.timer);
+    if(!hold)return;
+    clearTimeout(hold.lift);
+    clearTimeout(hold.select);
+    hold.board.removeEventListener('touchmove',touchMove);
+    hold.pocket.classList.remove('lifted','held','drag-source');
+    hold.target?.classList.remove('drop-target');
+    hold.preview?.remove();
+    if(hold.preview||hold.selecting)heldUntil=performance.now()+800;
     hold=null;
   }
-  function beginHold(target,point){
+  function beginHold(target,point,touch=false){
     stopHold();
     heldUntil=0;
     const pocket=target.closest('.pocket.filled');
     if(!pocket||saving||sheet.open||selected())return;
-    hold={x:point.clientX,y:point.clientY,timer:setTimeout(()=>{
-      hold=null;
-      if(!pocket.isConnected||saving||sheet.open)return;
+    const book=current(),board=pocket.closest('.binder-page');
+    const h=hold={pocket,board,book,page:pageOf(book),from:Number(pocket.dataset.id),
+      x:point.clientX,y:point.clientY,touch,id:touch?point.identifier:point.pointerId};
+    if(touch){
+      board.addEventListener('touchmove',touchMove,{passive:false});
+      h.lift=setTimeout(()=>{h.ready=true;pocket.classList.add('lifted');},190);
+    }
+    h.select=setTimeout(()=>{
+      if(!pocket.isConnected||saving||sheet.open)return stopHold();
       swipe=null;
-      heldUntil=performance.now()+800;
-      startSelection(Number(pocket.dataset.id));
-    },480)};
+      h.selecting=true;
+      pocket.classList.add('held');
+    },480);
+  }
+  function dropTarget(h,point){
+    const target=document.elementFromPoint(point.clientX,point.clientY)?.closest('.pocket');
+    return target&&target!==h.pocket&&h.board.contains(target)?target:null;
   }
   function trackHold(point){
-    if(hold&&Math.hypot(point.clientX-hold.x,point.clientY-hold.y)>10)stopHold();
+    const h=hold;
+    if(!h||!h.pocket.isConnected||sheet.open)return stopHold();
+    if(!h.preview){
+      if(Math.hypot(point.clientX-h.x,point.clientY-h.y)<(h.touch?9:5))return;
+      if(h.touch&&!h.ready)return stopHold();
+      swipe=null;
+      clearTimeout(h.select);
+      const box=h.pocket.getBoundingClientRect();
+      h.offsetX=h.touch?box.width/2:h.x-box.left;
+      h.offsetY=h.touch?box.height*.72:h.y-box.top;
+      h.preview=document.createElement('div');
+      h.preview.className='binder-drag';
+      h.preview.setAttribute('aria-hidden','true');
+      h.preview.style.width=box.width+'px';
+      h.preview.innerHTML=h.pocket.innerHTML;
+      const image=h.preview.querySelector('img');
+      if(image)image.loading='eager';
+      h.pocket.classList.remove('lifted','held');
+      h.pocket.classList.add('drag-source');
+      root.append(h.preview);
+    }
+    h.preview.style.transform='translate3d('+(point.clientX-h.offsetX)+'px,'+(point.clientY-h.offsetY)+'px,0)';
+    const target=dropTarget(h,point);
+    if(h.target===target)return;
+    h.target?.classList.remove('drop-target');
+    h.target=target;
+    if(target){
+      target.classList.add('drop-target');
+      h.preview.dataset.drop=target.classList.contains('filled')?'Swap':'Move';
+    }else delete h.preview.dataset.drop;
+  }
+  function touchMove(e){
+    if(!hold?.touch||e.touches.length!==1)return stopHold();
+    if(hold.ready&&e.cancelable)e.preventDefault();
+    trackHold(e.touches[0]);
+  }
+  function release(point){
+    const h=hold;
+    stopHold();
+    if(!h||!point||!h.pocket.isConnected||saving||sheet.open||selected()||
+        h.book!==current()||h.page!==pageOf(h.book))return;
+    if(!h.preview){
+      if(h.selecting)startSelection(h.from);
+      return;
+    }
+    const target=dropTarget(h,point);
+    if(!target)return;
+    const book=Binder.swapPockets(h.book,h.page,h.from,Number(target.dataset.id));
+    if(book===h.book)return;
+    const original=books();
+    commit(original.map(b=>b===h.book?book:b),book,h.page,original,true);
   }
   // Suppress only the compatibility click from the hold. The next physical
   // touch or mouse press resets this even when the user selects cards rapidly.
@@ -164,33 +231,39 @@ globalThis.MyBinders=(()=>{
   root.addEventListener('contextmenu',e=>{
     if(e.target.closest('.pocket.filled'))e.preventDefault();
   });
+  root.addEventListener('dragstart',e=>{
+    if(e.target.closest('.pocket'))e.preventDefault();
+  });
   root.addEventListener('pointerdown',e=>{
     if(e.pointerType!=='touch'&&e.button===0)beginHold(e.target,e);
   });
-  window.addEventListener('pointermove',e=>{if(hold&&e.pointerType!=='touch')trackHold(e);},{passive:true});
-  window.addEventListener('pointerup',stopHold);
-  window.addEventListener('pointercancel',stopHold);
-  window.addEventListener('blur',stopHold);
+  const samePointer=e=>hold&&!hold.touch&&hold.id===e.pointerId;
+  window.addEventListener('pointermove',e=>{if(samePointer(e))trackHold(e);},{passive:true});
+  window.addEventListener('pointerup',e=>{if(samePointer(e))release(e);});
+  window.addEventListener('pointercancel',e=>{if(samePointer(e))stopHold();});
+  function cancelGesture(){stopHold();swipe=null;}
+  window.addEventListener('blur',cancelGesture);
+  window.addEventListener('keydown',e=>{if(e.key==='Escape')cancelGesture();});
   root.addEventListener('touchstart',e=>{
     stopHold();
     swipe=null;
     const page=e.target.closest('.binder-page');
     if(!page||saving||sheet.open||e.touches.length!==1)return;
     const t=e.touches[0];
-    beginHold(e.target,t);
+    beginHold(e.target,t,true);
     swipe={page,x:t.clientX,y:t.clientY,id:t.identifier};
   },{passive:true});
-  root.addEventListener('touchmove',e=>{
-    if(hold&&e.touches.length===1)trackHold(e.touches[0]);
-  },{passive:true});
-  root.addEventListener('touchcancel',()=>{stopHold();swipe=null;},{passive:true});
+  root.addEventListener('touchcancel',cancelGesture,{passive:true});
   root.addEventListener('touchend',e=>{
-    stopHold();
+    const t=e.changedTouches[0];
+    if(hold?.touch){
+      if(e.touches.length||!t||t.identifier!==hold.id)return cancelGesture();
+      release(t);
+    }
     if(performance.now()<heldUntil&&e.cancelable)e.preventDefault();
     const start=swipe;
     swipe=null;
     if(!start||!start.page.isConnected||sheet.open||e.touches.length)return;
-    const t=e.changedTouches[0];
     if(!t||t.identifier!==start.id)return;
     const dx=t.clientX-start.x,dy=t.clientY-start.y;
     if(Math.abs(dx)<42||Math.abs(dx)<Math.abs(dy)*1.5)return;
@@ -223,7 +296,7 @@ globalThis.MyBinders=(()=>{
   }
   // Use the same serialized device writes as card edits. A failed write
   // leaves the previous layout in place and the editor open for a retry.
-  async function commit(list,book,page,expected){
+  async function commit(list,book,page,expected,keepScroll=false){
     if(saving)return;
     saving=true;
     const view={id:book?.id,page};
@@ -239,7 +312,7 @@ globalThis.MyBinders=(()=>{
     writes=task.catch(()=>{});
     try{
       await task;
-      if(route.page==='binders')show(book,page);
+      if(route.page==='binders')show(book,page,keepScroll);
       else if(route.page==='set')navigate({page:'binders',tab:'binders'});
       return true;
     }catch(e){
