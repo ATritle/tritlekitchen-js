@@ -208,13 +208,14 @@ globalThis.Binder=(()=>{
     return '<span class="checklist">'+row('Cards owned',cards,totalCards,'unique-track')+row('Master set',done,total,'master-track')+'</span>';
   }
   // Swap the complete pocket values, including nulls and planned variants.
-  function swapPockets(book,page,from,to){
-    const row=book.pages[page];
-    if(!row||![from,to].every(i=>Number.isInteger(i)&&i>=0&&i<row.length)||
-        !row[from]||from===to)return book;
-    const pages=book.pages.slice(),next=row.slice();
-    [next[from],next[to]]=[row[to],row[from]];
-    pages[page]=next;
+  function swapPockets(book,page,from,to,targetPage=page){
+    if(![page,targetPage,from,to].every(Number.isInteger))return book;
+    const row=book.pages[page],target=book.pages[targetPage];
+    if(!row?.[from]||!target||to<0||to>=target.length||page===targetPage&&from===to)return book;
+    const pages=book.pages.slice();
+    pages[page]=row.slice();
+    if(page!==targetPage)pages[targetPage]=target.slice();
+    [pages[page][from],pages[targetPage][to]]=[target[to],row[from]];
     return {...book,pages};
   }
   // A pocket can hold a catalog ID or a planned variant. Move the original

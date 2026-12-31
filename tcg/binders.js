@@ -86,8 +86,8 @@ globalThis.MyBinders=(()=>{
   function badgeFor(n,compact=false){
     return `<span class="pocket-state ${n?'in-vault':''}">${n?icon('Check',13):'<i></i>'}${compact&&n>9?'Owned':status(n)}</span>`;
   }
-  function view(){
-    const book=current(),page=pageOf(book),total=book?.pages.length||1;
+  function view(page=pageOf(current())){
+    const book=current(),total=book?.pages.length||1;
     const pockets=book?.pages[page]||blank(),held=Binder.inventory(state.entries),size=pockets.length;
     const columns=size===4?2:size===9?3:4;
     const used=pockets.filter(Boolean).length,have=pockets.filter(p=>quantity(held,p)>0).length;
@@ -127,17 +127,19 @@ globalThis.MyBinders=(()=>{
           '<select id="jump-page" aria-label="Go to binder page">'+book.pages.map((_,i)=>`<option value="${i}" ${page===i?'selected':''}>Page ${i+1}</option>`).join('')+'</select>':''}</label>
         <button data-do="binder-add-page" class="link" title="Insert a blank page after page ${page+1}">${icon('Plus',17)} Add page</button>
       </div>
-      <p class="note binder-help">${used?'Hold a card, then drag to move or swap. Release without dragging to select.':'Adding a card here won’t change your owned count.'}</p>`}
+      <p class="note binder-help">${used?'Hold a card, then drag to move or swap. '+(total>1?'Pause at an edge to turn the page. ':'')+'Release without dragging to select.':'Adding a card here won’t change your owned count.'}</p>`}
     </section>`;
   }
   // Quick finger movements are page swipes or scrolling. After a brief
   // pause, movement drags the card. A stationary hold selects on release.
   const root=document.getElementById('page');
   let swipe,hold,heldUntil=0;
-  function stopHold(){
+  function stopHold(keepPage=false){
     if(!hold)return;
     clearTimeout(hold.lift);
     clearTimeout(hold.select);
+    clearEdge(hold);
+    if(!keepPage&&hold.otherBoard&&hold.board.isConnected)previewPage(hold,hold.page);
     hold.board.removeEventListener('touchmove',touchMove);
     hold.pocket.classList.remove('lifted','held','drag-source');
     hold.target?.classList.remove('drop-target');
@@ -150,8 +152,8 @@ globalThis.MyBinders=(()=>{
     heldUntil=0;
     const pocket=target.closest('.pocket.filled');
     if(!pocket||saving||sheet.open||selected())return;
-    const book=current(),board=pocket.closest('.binder-page');
-    const h=hold={pocket,board,book,page:pageOf(book),from:Number(pocket.dataset.id),
+    const book=current(),board=pocket.closest('.binder-page'),page=pageOf(book);
+    const h=hold={pocket,board,book,page,visible:page,from:Number(pocket.dataset.id),
       x:point.clientX,y:point.clientY,touch,id:touch?point.identifier:point.pointerId};
     if(touch){
       board.addEventListener('touchmove',touchMove,{passive:false});
@@ -164,9 +166,60 @@ globalThis.MyBinders=(()=>{
       pocket.classList.add('held');
     },480);
   }
+  // Keep the original touch target attached. iOS sends the rest of this
+  // gesture to it even after a different grid is visible under the finger.
+  function previewPage(h,page){
+    const host=h.board.closest('.binder-view');
+    const parts=['.book-head','.book-pages'];
+    if(!h.controls)h.controls=parts.map(selector=>host.querySelector(selector));
+    let controls=h.controls;
+    h.otherBoard?.remove();
+    h.board.classList.toggle('drag-origin',page!==h.page);
+    h.otherBoard=null;
+    if(page!==h.page){
+      const template=document.createElement('template');
+      template.innerHTML=view(page);
+      controls=parts.map(selector=>template.content.querySelector(selector));
+      h.otherBoard=template.content.querySelector('.binder-page');
+      h.otherBoard.dataset.turn=page>h.visible?'next':'prev';
+      h.board.after(h.otherBoard);
+    }
+    parts.forEach((selector,i)=>host.querySelector(selector).replaceWith(controls[i]));
+    host.querySelector('[data-do=binder-prev]').disabled=page===0;
+    host.querySelector('[data-do=binder-next]').disabled=page===h.book.pages.length-1;
+    h.visible=page;
+  }
+  function clearEdge(h){
+    clearTimeout(h.turn);
+    h.arrow?.classList.remove('turn-pending');
+    h.arrow=null;
+    h.edge=0;
+  }
+  function edgeAt(h,point){
+    const {clientX:x,clientY:y}=point,box=h.board.getBoundingClientRect();
+    if(y<box.top||y>box.bottom)return 0;
+    const stage=h.board.parentElement.getBoundingClientRect();
+    if(x<stage.left||x>stage.right)return 0;
+    return x<=box.left+14?-1:x>=box.right-14?1:0;
+  }
+  function trackEdge(h,edge){
+    // One turn per approach, even if the finger stays over the arrow.
+    if(h.edge===edge)return;
+    clearEdge(h);
+    if(!edge||!h.book.pages[h.visible+edge])return;
+    h.edge=edge;
+    h.arrow=h.board.parentElement.querySelector(edge<0?'[data-do=binder-prev]':'[data-do=binder-next]');
+    h.arrow.classList.add('turn-pending');
+    h.turn=setTimeout(()=>{
+      if(hold!==h)return;
+      if(!h.board.isConnected||saving||sheet.open||h.book!==current()||h.page!==pageOf(h.book))return stopHold();
+      h.arrow.classList.remove('turn-pending');
+      previewPage(h,h.visible+edge);
+    },500);
+  }
   function dropTarget(h,point){
     const target=document.elementFromPoint(point.clientX,point.clientY)?.closest('.pocket');
-    return target&&target!==h.pocket&&h.board.contains(target)?target:null;
+    return target&&target!==h.pocket&&(h.otherBoard||h.board).contains(target)?target:null;
   }
   function trackHold(point){
     const h=hold;
@@ -191,7 +244,9 @@ globalThis.MyBinders=(()=>{
       root.append(h.preview);
     }
     h.preview.style.transform='translate3d('+(point.clientX-h.offsetX)+'px,'+(point.clientY-h.offsetY)+'px,0)';
-    const target=dropTarget(h,point);
+    const edge=edgeAt(h,point);
+    trackEdge(h,edge);
+    const target=edge?null:dropTarget(h,point);
     if(h.target===target)return;
     h.target?.classList.remove('drop-target');
     h.target=target;
@@ -207,19 +262,24 @@ globalThis.MyBinders=(()=>{
   }
   function release(point){
     const h=hold;
-    stopHold();
     if(!h||!point||!h.pocket.isConnected||saving||sheet.open||selected()||
-        h.book!==current()||h.page!==pageOf(h.book))return;
+        h.book!==current()||h.page!==pageOf(h.book))return stopHold();
     if(!h.preview){
+      stopHold();
       if(h.selecting)startSelection(h.from);
       return;
     }
-    const target=dropTarget(h,point);
-    if(!target)return;
-    const book=Binder.swapPockets(h.book,h.page,h.from,Number(target.dataset.id));
-    if(book===h.book)return;
+    const target=edgeAt(h,point)?null:dropTarget(h,point);
+    if(!target)return stopHold();
+    const book=Binder.swapPockets(h.book,h.page,h.from,Number(target.dataset.id),h.visible);
+    if(book===h.book)return stopHold();
     const original=books();
-    commit(original.map(b=>b===h.book?book:b),book,h.page,original,true);
+    // Leave the destination visible during the write. On success commit
+    // renders the saved page. On failure put the original controls back.
+    stopHold(true);
+    commit(original.map(b=>b===h.book?book:b),book,h.visible,original,true).then(saved=>{
+      if(!saved&&h.otherBoard&&h.board.isConnected)previewPage(h,h.page);
+    });
   }
   // Suppress only the compatibility click from the hold. The next physical
   // touch or mouse press resets this even when the user selects cards rapidly.

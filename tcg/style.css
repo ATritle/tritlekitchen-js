@@ -640,8 +640,14 @@ input::placeholder{color:#939fb9}
 .page-arrow svg{position:relative;stroke-width:2.5}
 .page-arrow:enabled:active:before{background:var(--soft)}
 @media(hover:hover){.page-arrow:enabled:hover:before{border-color:var(--primary);background:var(--soft)}}
-.binder-stage .binder-page{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;container-type:inline-size}
+.binder-stage .page-arrow.turn-pending:before{background:var(--soft);border-color:var(--primary);box-shadow:0 0 12px var(--primary)}
+.binder-stage:has(.turn-pending) .binder-page:before{content:"";pointer-events:none;position:absolute;inset:4% 3px 4% auto;width:4px;border-radius:4px;background:var(--primary);box-shadow:0 0 10px var(--primary)}
+.binder-stage:has([data-do=binder-prev].turn-pending) .binder-page:before{left:3px;right:auto}
+.binder-stage .binder-page{grid-area:1/2;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;container-type:inline-size}
+.binder-page.drag-origin{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
+  .binder-stage:has(.turn-pending) .binder-page:before{animation:turn-ready .5s linear}
+  @keyframes turn-ready{from{transform:scaleY(.15)}}
   .binder-page[data-turn]{animation:page-turn .15s ease-out}
   .binder-page[data-turn=prev]{--turn-offset:-9px}
   @keyframes page-turn{from{opacity:.75;transform:translateX(var(--turn-offset,9px))}}
@@ -660,7 +666,7 @@ input::placeholder{color:#939fb9}
 .pocket.held:after{box-shadow:inset 0 0 0 3px var(--success);background:#36efa31f}
 .binder-page .pocket.drag-source{opacity:.3;transform:none;transition:none}
 .binder-page .pocket.drop-target{outline:3px solid var(--success);outline-offset:1px}
-.binder-page:has(.drag-source),.binder-page:has(.drag-source) .pocket{cursor:grabbing}
+.binder-stage:has(.drag-source),.binder-stage:has(.drag-source) button{cursor:grabbing}
 .binder-drag{position:fixed;left:0;top:0;z-index:95;pointer-events:none;aspect-ratio:63/88;
   border-radius:7px;background:var(--soft);box-shadow:0 10px 22px #02040cad,0 0 0 2px var(--primary);opacity:.9;will-change:transform}
 .binder-drag .pocket-state{display:none}
