@@ -7,12 +7,12 @@ globalThis.Regional=(()=>{
   const key=(language,code)=>language+'-'+code.toUpperCase().replaceAll('+','PLUS');
   const lookup=(language,code)=>byCode.get(key(language,code));
   function add(language,rows,fx){
-    for(const [code,name,total,list] of rows){
+    for(const [code,name,total,list,releaseDate] of rows){
       const id=key(language,code);
       if(Stack.bySet.has(id))throw Error('Repeated catalog code '+id);
       const series=/^M\d/.test(code)?'me':/^(?:SV|CSV|151C|CBB)/i.test(code)?'sv':/^(?:SM|CSM)/i.test(code)?'sm':/^(?:S|CS)/i.test(code)?'swsh':/^BW/i.test(code)?'bw':/^(XY|CP)/i.test(code)?'xy':'misc';
       const title=SetReader.languages[language]+' · '+name;
-      const set={id,code,language,name:title,order:sets.length,series,seriesName:SetReader.languages[language],official:total,logo:'',
+      const set={id,code,language,name:title,order:sets.length,series,seriesName:SetReader.languages[language],official:total,releaseDate,logo:'',
         key:Stack.clean(title+' '+code+' '+labels[language]+' '+id),cards:[]};
       sets.push(set);Stack.bySet.set(id,set);byCode.set(id,set);
       for(const [num,local,art,den=total,listing] of list){

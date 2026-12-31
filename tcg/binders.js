@@ -83,7 +83,7 @@ globalThis.MyBinders=(()=>{
         <label class="jump-page">Page ${page+1} <small>of ${total}</small>${total>1?icon('ChevronDown',14)+
           '<select id="jump-page" aria-label="Go to binder page">'+book.pages.map((_,i)=>`<option value="${i}" ${page===i?'selected':''}>Page ${i+1}</option>`).join('')+'</select>':''}</label>
         <button data-do="binder-next" aria-label="Next page" ${page+1===total?'disabled':''}>${icon('ChevronRight',20)}</button>
-        <button data-do="binder-add-page" class="link">${icon('Plus',17)} Add page</button>
+        <button data-do="binder-add-page" class="link" title="Insert a blank page after page ${page+1}">${icon('Plus',17)} Add page</button>
       </div>
       <p class="note binder-help">${book?'Pages save automatically. ':''}Adding a card here won’t change your owned count.</p>
     </section>`;
@@ -197,6 +197,9 @@ globalThis.MyBinders=(()=>{
       ${error}<button class="primary destructive" data-do="${pageOnly?'binder-delete-page':'binder-delete'}">Delete ${label}</button>
       <button class="secondary" data-do="close">Cancel</button></div>`);
   }
+  function pocketRef(c){
+    return esc(c.set.name)+' · '+(c.language?esc(c.set.code)+' ':'')+number(c);
+  }
   function pocket(i){
     slot=i;
     const book=current(),p=book?.pages[pageOf(book)][i],id=idOf(p);
@@ -204,7 +207,7 @@ globalThis.MyBinders=(()=>{
     const card=byID.get(id);
     openSheet(titlebar('Pocket '+(i+1))+`<div class="book-dialog">
       ${card?`<div class="pocket-detail">${cardImage(card,true)}<div><h2>${esc(card.name)}</h2>
-        <small>${esc(card.set.name)} · ${number(card)}</small>${p.variant?'<small>'+esc(titleOf(p))+'</small>':''}${badgeFor(quantity(Binder.inventory(state.entries),p))}</div></div>
+        <small>${pocketRef(card)}</small>${p.variant?'<small>'+esc(titleOf(p))+'</small>':''}${badgeFor(quantity(Binder.inventory(state.entries),p))}</div></div>
         ${primary('binder-detail','View card details','Info')}`:''}
       ${error}<button class="secondary" data-do="binder-replace">${icon('RefreshCw',18)} Replace card</button>
       <button class="book-danger" data-do="binder-clear">Remove from binder</button></div>`);
@@ -243,7 +246,7 @@ globalThis.MyBinders=(()=>{
     const root=$('#pocket-results');
     root.innerHTML=`<small class="pick-count" role="status">Pocket ${slot+1} · ${count(pool.length,'card')}</small>`+
       pool.slice(0,limit).map(c=>`<button data-do="binder-place" data-id="${esc(c.id)}">
-        ${cardImage(c)}<span><strong>${esc(c.name)}</strong><small>${esc(c.set.name)} · ${number(c)}</small>${q&&c.illustrator?'<small>'+esc(c.illustrator)+'</small>':''}${badgeFor(qty.get(c.id))}</span>
+        ${cardImage(c)}<span><strong>${esc(c.name)}</strong><small>${pocketRef(c)}</small>${q&&c.illustrator?'<small>'+esc(c.illustrator)+'</small>':''}${badgeFor(qty.get(c.id))}</span>
         ${icon('Plus',20)}</button>`).join('')+
       (pool.length>limit?'<button data-do="binder-more" class="secondary">Show more cards</button>':'')+
       (pool.length?'':'<p class="note">No cards found. Try another search or change the filters.</p>');
@@ -262,7 +265,9 @@ globalThis.MyBinders=(()=>{
       case 'binder-next':if(page+1<book?.pages.length)show(book,page+1);return;
       case 'binder-add-page':{
         const b=book||fresh('My first binder');
-        return store({...b,pages:[...b.pages,blank(b.size)]},b.pages.length);
+        const pages=b.pages.slice(),next=page+1;
+        pages.splice(next,0,blank(b.size));
+        return store({...b,pages},next);
       }
       case 'binder-drop':case 'binder-drop-page':return confirmDrop(action==='binder-drop-page');
       case 'binder-delete-page':{

@@ -171,12 +171,33 @@ globalThis.Stack = (() => {
     const key=compact(s);
     return key.length>=3 && titles.has(key);
   });
+  // Printed codes such as M7, SM7 and SM7a are distinct. Only treat a
+  // mixed letter/number token as a filter when it is a real catalog code.
+  function printedCode(token){
+    if(!/^(?=.*[a-z])(?=.*\d)[a-z0-9]+$/i.test(token))return false;
+    for(const set of bySet.values())if(set.code?.toLowerCase()===token)return true;
+    return false;
+  }
   function search(input,cards=searchPool()) {
     const artist=/^(?:artist|illustrator)\s*:\s*(.*)$/i.exec(input.trim());
-    if(artist)return artistSearch(artist[1],cards);
-    const q = clean(input);
-    if (!q) return artistKey(input)?artistSearch(input,cards):cards;
+    if(artist)return mixLanguages(artistSearch(artist[1],cards));
     if (byID.has(input.trim()) && cards.includes(byID.get(input.trim()))) return [byID.get(input.trim())];
+    const printed=input.normalize('NFKC');
+    // A trailing rarity mark is often copied along with the collector number.
+    const fraction=printed.match(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b(?:\s+(?:C|U|R|RR|SR|AR|SAR|MUR)\s*$)?/i);
+    if(fraction){
+      const key=numberKey(fraction[1]),total=+fraction[2];
+      cards=cards.filter(c=>c.digits===key&&+(c.den??c.set.official)===total);
+      input=printed.replace(fraction[0],' ').replaceAll('#','').trim();
+    }
+    let q=clean(input);
+    const code=q.split(' ').find(printedCode);
+    if(code){
+      cards=cards.filter(c=>c.set.code?.toLowerCase()===code);
+      input=q=q.split(' ').filter(part=>part!==code).join(' ');
+      if(/^\d+$/.test(q))return cards.filter(c=>c.digits===numberKey(q));
+    }
+    if (!q) return artistKey(input)?artistSearch(input,cards):cards;
     const pokemon=speciesSearch(input,cards);
     if(pokemon)return pokemon;
     // An exact credit must stay discoverable even when it also matches a
@@ -386,6 +407,6 @@ globalThis.Stack = (() => {
       }
     });
   }
-  return {all,sets,series,byID,bySet,search,illustrators,artistSearch,registerSearch,mixLanguages,hasTitle,recognize,exactPrint,prioritizeSet,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted,holoOnly,finishQuote,displayImages};
+  return {all,sets,series,byID,bySet,search,printedCode,illustrators,artistSearch,registerSearch,mixLanguages,hasTitle,recognize,exactPrint,prioritizeSet,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted,holoOnly,finishQuote,displayImages};
 })();
 

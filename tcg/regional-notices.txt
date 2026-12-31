@@ -17,6 +17,10 @@ See each card for a direct price link where available. The eBay link
 opens a search. Check language, set, condition and printing in the results.
 
 Card reference data
+Japanese M7 (Aura Seeker) titles, images and illustrator credits
+https://www.pokemon-card.com/ex/m7/
+https://www.serebii.net/card/auraseeker/
+https://www.tcgplayer.com/categories/trading-and-collectible-card-games/pokemon-japan
 Multilingual species names from https://github.com/PokeAPI/pokeapi/blob/master/data/v2/csv/pokemon_species_names.csv
 https://tcgdex.dev/
 https://www.pokemon-card.com/

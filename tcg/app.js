@@ -253,7 +253,7 @@ function render() {
   }
   if(route.page==='search')prefix+=`<div class="row era-picker"><label class="chip">${esc(SetReader.languages[route.language]||'All languages')}${icon('ChevronDown',15)}
     <select id="card-language" aria-label="Card search language"><option value="">All languages</option>${languageOptions(route.language)}</select></label></div>`;
-  if (route.page!=='spotlight') prefix+=searchBox(route.page==='sets'?'Search sets, codes or series':route.page==='results'?'Search all cards instead':route.artist?'Search by illustrator name':route.page==='search'?undefined:'Card, number, set or illustrator');
+  if (route.page!=='spotlight') prefix+=searchBox(route.page==='sets'?'Search sets, codes, cards or numbers':route.page==='results'?'Search all cards instead':route.artist?'Search by illustrator name':route.page==='search'?undefined:'Card, number, set or illustrator');
   $('#page').innerHTML=prefix+'<div id="contents"></div>';
   renderContents();
 }
@@ -265,17 +265,21 @@ function renderContents(){
     body=`<div class="row controls"><small>${count(artists.length,'illustrator')}</small></div><div class="artist-list">`+
       artists.map(a=>`<button data-do="artist" data-id="${esc(a.name)}"><span>${esc(a.name)}</span><small>${count(a.cards.length,'card')}</small>${icon('ChevronRight',15)}</button>`).join('')+'</div>';
   } else if (p==='sets') {
-    const selected=route.language||'en';
-    const source=selected==='en'?sets:Regional.sets.filter(s=>s.language===selected);
+    // Browse English by default. A typed query searches all catalogs unless
+    // the user has explicitly chosen a language.
+    const selected=route.language??(q?'':'en');
+    const source=selected==='en'?sets:selected?Regional.sets.filter(s=>s.language===selected):sets.concat(Regional.sets);
     const pool=route.era?source.filter(s=>Binder.era(s)===route.era):source;
-    const exact=pool.filter(s=>s.code&&s.code.toUpperCase()===q.trim().toUpperCase());
-    const results=Binder.order(exact.length?exact:pool.filter(s=>s.key.includes(Stack.clean(q))||Stack.clean(Binder.era(s)).includes(Stack.clean(q))));
+    const key=Stack.clean(q);
+    const exact=pool.filter(s=>s.code&&s.code.toLowerCase()===key);
+    const results=Binder.order(exact.length||Stack.printedCode(key)?exact:pool.filter(s=>s.key.includes(key)||Stack.clean(Binder.era(s)).includes(key)));
+    const cards=q&&!results.length?search(q,pool.flatMap(s=>s.cards)):[];
     body=`<div class="row era-picker"><label class="chip">${icon('ListFilter',16)} ${esc(route.era||'All eras')}${icon('ChevronDown',15)}
       <select id="era" aria-label="Filter sets by era"><option value="">All eras</option>${Binder.eras.map(name=>`<option ${route.era===name?'selected':''}>${esc(name)}</option>`).join('')}</select>
-    </label><label class="chip">${esc(SetReader.languages[selected])}${icon('ChevronDown',15)}
-      <select id="set-language" aria-label="Set language">${languageOptions(selected)}</select>
-    </label><small>${count(results.length,'set')}</small></div>`;
-    if(!results.length)body+=noResults;
+    </label><label class="chip">${esc(SetReader.languages[selected]||'All languages')}${icon('ChevronDown',15)}
+      <select id="set-language" aria-label="Set language"><option value="">All languages</option>${languageOptions(selected)}</select>
+    </label><small>${cards.length?count(cards.length,'card'):count(results.length,'set')}</small></div>`;
+    if(!results.length)body+=cards.length?cardResults(cards):noResults;
     for (const era of Binder.eras) {
       const subset=results.filter(s=>Binder.era(s)===era);
       if(subset.length)body+=section(esc(era))+setList(subset);
@@ -310,13 +314,14 @@ function renderContents(){
     }
     else body+=`<div class="row controls"><small>${count(cards.length,'card')} </small>${layoutButton()}</div>`;
     if (!cards.length) body+=missing&&!q?empty('Checklist complete','No catalog variants left to collect.','Check'):p==='results'&&!q?'':noResults;
-    else {
-      const limit=route.limit||48;
-      body+=grid(cards.slice(0,limit),rows?'rows':'',p==='wishlist'||p==='spotlight'||p==='search'&&!q,missing);
-      if (cards.length>limit) body+=`<button class="secondary more" data-do="more">Show more cards</button>`;
-    }
+    else body+=cardResults(cards,p==='wishlist'||p==='spotlight'||p==='search'&&!q,missing);
   }
   $('#contents').innerHTML=body||noResults;
+}
+function cardResults(cards,hearts=false,missing){
+  const limit=route.limit||48;
+  return grid(cards.slice(0,limit),rows?'rows':'',hearts,missing)+
+    (cards.length>limit?'<button class="secondary more" data-do="more">Show more cards</button>':'');
 }
 function layoutButton(){
   return round('layout',rows?'Show grid':'Show list',rows?'LayoutGrid':'Rows3','plain');
@@ -1126,7 +1131,7 @@ document.addEventListener('change',event=>{
   if(el.matches('[data-condition]')&&overlay)return setCondition(el.dataset.condition,el.value);
   switch(el.id) {
     case 'card-language':route.language=el.value;route.limit=48;render();break;
-    case 'set-language':route.language=el.value;route.q='';route.era='';render();break;
+    case 'set-language':route.language=el.value;route.limit=48;renderContents();break;
     case 'era':route.era=el.value;renderContents();break;
     case 'filter':filter=el.value;renderContents();break;
     case 'scan-language':scanHint=null;setMode();break;
