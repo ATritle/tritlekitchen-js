@@ -196,6 +196,8 @@ dialog::backdrop{background:#02040bd1;backdrop-filter:blur(3px)}
 #message.warning{background:#a1233a}
 #viewfinder{position:relative;background:#17223b;color:white;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;border-radius:20px;overflow:hidden;width:min(100%,37dvh);aspect-ratio:63/88;margin:10px auto}
 #viewfinder video{position:absolute;inset:0;object-fit:cover;width:100%;height:100%}
+#tap-capture{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;outline-offset:-4px;transform:none}
+#tap-capture:enabled:active{background:#ffffff30}
 #viewfinder .guide{position:absolute;inset:5%;border:2px solid white;border-radius:14px;box-shadow:0 0 0 50px #19284466}
 #viewfinder.unavailable{width:100%;aspect-ratio:auto;min-height:192px;gap:8px;padding:16px 0}
 #viewfinder p{font-size:14px;padding:0 14px}
@@ -251,7 +253,9 @@ dialog::backdrop{background:#02040bd1;backdrop-filter:blur(3px)}
 #match-language,#scan-language,#set-code{background:var(--soft);border:1px solid var(--line);border-radius:12px;color:var(--ink);padding:0 7px;height:38px;font-size:14px;min-width:0}
 #match-language{width:100%;margin:0 0 10px}
 #scan-language{margin-left:auto;max-width:48%;text-overflow:ellipsis}
+.scanner.mixed-reader #scan-language{width:9.6em}
 .scanner .bar h2{white-space:nowrap;flex-shrink:0}
+.scanner .bar h2[tabindex="-1"]:focus{outline:none}
 @media(max-width:365px){.scanner .bar{gap:5px}.scanner .bar h2{font-size:17px}#scan-language{font-size:12px;padding:0 2px}}
 #set-code{width:100%;margin:7px 0}
 .set-reader #viewfinder:not(.unavailable){width:min(100%,36dvh,calc((94dvh - 371px - var(--top) - var(--bottom)) * .716))}
@@ -646,7 +650,7 @@ input::placeholder{color:#939fb9}
 .binder-stage .binder-page{grid-area:1/2;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;container-type:inline-size}
 .binder-page.drag-origin{visibility:hidden}
 @media(prefers-reduced-motion:no-preference){
-  .binder-stage:has(.turn-pending) .binder-page:before{animation:turn-ready .5s linear}
+  .binder-stage:has(.turn-pending) .binder-page:before{animation:turn-ready var(--turn-time,.5s) linear}
   @keyframes turn-ready{from{transform:scaleY(.15)}}
   .binder-page[data-turn]{animation:page-turn .15s ease-out}
   .binder-page[data-turn=prev]{--turn-offset:-9px}

@@ -127,7 +127,7 @@ globalThis.MyBinders=(()=>{
           '<select id="jump-page" aria-label="Go to binder page">'+book.pages.map((_,i)=>`<option value="${i}" ${page===i?'selected':''}>Page ${i+1}</option>`).join('')+'</select>':''}</label>
         <button data-do="binder-add-page" class="link" title="Insert a blank page after page ${page+1}">${icon('Plus',17)} Add page</button>
       </div>
-      <p class="note binder-help">${used?'Hold a card, then drag to move or swap. '+(total>1?'Pause at an edge to turn the page. ':'')+'Release without dragging to select.':'Adding a card here won’t change your owned count.'}</p>`}
+      <p class="note binder-help">${used?'Hold a card, then drag to move or swap. '+(total>1?'Hold at an edge to keep turning pages. ':'')+'Release without dragging to select.':'Adding a card here won’t change your owned count.'}</p>`}
     </section>`;
   }
   // Quick finger movements are page swipes or scrolling. After a brief
@@ -191,6 +191,7 @@ globalThis.MyBinders=(()=>{
   }
   function clearEdge(h){
     clearTimeout(h.turn);
+    h.arrow?.parentElement?.style.removeProperty('--turn-time');
     h.arrow?.classList.remove('turn-pending');
     h.arrow=null;
     h.edge=0;
@@ -203,19 +204,28 @@ globalThis.MyBinders=(()=>{
     return x<=box.left+14?-1:x>=box.right-14?1:0;
   }
   function trackEdge(h,edge){
-    // One turn per approach, even if the finger stays over the arrow.
     if(h.edge===edge)return;
     clearEdge(h);
-    if(!edge||!h.book.pages[h.visible+edge])return;
+    if(!edge)return;
     h.edge=edge;
+    if(!h.book.pages[h.visible+edge])return;
     h.arrow=h.board.parentElement.querySelector(edge<0?'[data-do=binder-prev]':'[data-do=binder-next]');
     h.arrow.classList.add('turn-pending');
-    h.turn=setTimeout(()=>{
-      if(hold!==h)return;
-      if(!h.board.isConnected||saving||sheet.open||h.book!==current()||h.page!==pageOf(h.book))return stopHold();
-      h.arrow.classList.remove('turn-pending');
+    // A stationary finger generates no more move events. Schedule just
+    // one turn at a time, leaving a longer pause to pick a destination.
+    function schedule(delay){
+      h.board.parentElement.style.setProperty('--turn-time',delay+'ms');
+      h.turn=setTimeout(turn,delay);
+    }
+    function turn(){
+      if(hold!==h||h.edge!==edge)return;
+      if(document.hidden||!h.board.isConnected||saving||sheet.open||h.book!==current()||h.page!==pageOf(h.book))return stopHold();
+      if(edgeAt(h,h.point)!==edge)return clearEdge(h);
       previewPage(h,h.visible+edge);
-    },500);
+      if(h.book.pages[h.visible+edge])schedule(800);
+      else clearEdge(h);
+    }
+    schedule(500);
   }
   function dropTarget(h,point){
     const target=document.elementFromPoint(point.clientX,point.clientY)?.closest('.pocket');
@@ -244,6 +254,7 @@ globalThis.MyBinders=(()=>{
       root.append(h.preview);
     }
     h.preview.style.transform='translate3d('+(point.clientX-h.offsetX)+'px,'+(point.clientY-h.offsetY)+'px,0)';
+    h.point={clientX:point.clientX,clientY:point.clientY};
     const edge=edgeAt(h,point);
     trackEdge(h,edge);
     const target=edge?null:dropTarget(h,point);

@@ -888,9 +888,9 @@ function scanStatus(status) {
     status==='busy'?(Batch.saved()?'Processing scans… leave the next card in place':'Review batch to retry autosave'):
     status==='reading'?'Reading the card…':
     status==='retry'?'Trying again · Hold still':
-    status==='adjust'?'Still checking · Shift the card slightly':
-    status==='swap'?(!Regional.labels[scanLanguage()]?'Captured · Swap cards now':'Swap cards or tap Capture to retry'):found?(state.autoScan===false?'Card detected':'Hold still while the card is identified'):
-    (state.scanMode==='handheld'?'Fit the whole card inside the guide':'Place one card in the holder');
+    status==='adjust'?'Still checking · Tap the card to capture':
+    status==='swap'?(!Regional.labels[scanLanguage()]?'Captured · Swap cards now':'Swap cards or tap the preview to retry'):found?(state.autoScan===false?'Card detected · Tap to capture':'Hold still while the card is identified'):
+    (state.scanMode==='handheld'?'Fit card in frame · Tap to capture':'Place card in holder · Tap to capture');
   if($('#scan-status').textContent!==label) $('#scan-status').textContent=label;
 }
 const scanLanguage=()=>$('#scan-language')?.value||bySet.get(scanHint)?.language||'en';
@@ -898,9 +898,11 @@ function languageOptions(selected){
   return Object.entries(SetReader.languages).map(([code,name])=>`<option value="${code}" ${code===selected?'selected':''}>${name}</option>`).join('');
 }
 function scannerHeader(){
-  const selected=bySet.get(scanHint)?.language||Batch.language()||'auto';
+  // Only an explicit set preference should narrow a new camera session.
+  const selected=bySet.get(scanHint)?.language||'auto';
   const choices=`<option value="auto" ${selected==='auto'?'selected':''}>Auto-detect</option>`+languageOptions(selected);
-  return `<div class="bar"><h2>Scan cards</h2><select id="scan-language" aria-label="Card language">${choices}</select>${round('close','Close','X')}</div>`;
+  // Keep dialog focus off the native language picker when opening on iOS.
+  return `<div class="bar"><h2 tabindex="-1" autofocus>Scan cards</h2><select id="scan-language" autocomplete="off" aria-label="Card language">${choices}</select>${round('close','Close','X')}</div>`;
 }
 function setMode(){
   const language=scanLanguage(),panel=$('#set-lookup');
@@ -962,7 +964,9 @@ function scan(resume=false,preferredSet=resume?scanHint:null) {
       <button data-do="mode" data-id="holder">Fixed · 2.55×</button>
       <button data-do="mode" data-id="handheld">Handheld · 1×</button>
     </div>
-    <div id="viewfinder"><video muted autoplay playsinline></video><div class="guide"></div><p>Starting camera…</p></div>
+    <div id="viewfinder"><video muted autoplay playsinline></video><div class="guide"></div><p>Starting camera…</p>
+      <button type="button" id="tap-capture" aria-label="Capture card from preview" disabled></button>
+    </div>
     <p class="note" id="scan-status" role="status">Starting camera…</p>
     <div id="set-lookup" hidden></div>
     <div class="scan-toggles">
@@ -978,16 +982,28 @@ function scan(resume=false,preferredSet=resume?scanHint:null) {
   const view=$('#viewfinder');
   const shutter=sheet.querySelector('[data-do="capture"]');
   shutter.disabled=true;
+  // A tap can land just as automatic capture finishes. Ignore that tap
+  // or a double tap without delaying automatic scans of the next card.
+  let tapAfter=0;
+  $('#tap-capture').addEventListener('click',()=>{
+    if(shutter.disabled||performance.now()<tapAfter||!cameraReady())return;
+    tapAfter=performance.now()+350;
+    shutter.click();
+  });
   setMode();
   Scanner.start(view.querySelector('video'),{
     mode:state.scanMode||'holder',auto:state.autoScan!==false,status:scanStatus,
     batch:Batch.enabled(),language:scanLanguage(),canCapture:cameraReady,
-    onCapture:image=>{if(view.isConnected)captured(image);}
+    onCapture:image=>{
+      if(!view.isConnected)return;
+      tapAfter=performance.now()+350;
+      captured(image);
+    }
   }).then(()=>{
     if (!view.isConnected) return;
     view.querySelector('p').remove();
+    view.classList.add('live');
     cameraPreferences();
-    shutter.disabled=!Batch.hasRoom();
   }).catch(error=>{
     if(!view.isConnected) return;
     Scanner.stop();

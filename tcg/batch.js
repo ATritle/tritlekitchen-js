@@ -197,8 +197,11 @@ globalThis.Batch=(()=>{
     toggle.disabled=!!last;
     toggle.setAttribute('aria-checked',String(enabled()));
     toggle.querySelector('.switch').classList.toggle('active',enabled());
-    const capture=sheet.querySelector('[data-do=capture]');
-    if(capture && $('#viewfinder video')?.videoWidth) capture.disabled=!hasRoom();
+    if($('#viewfinder.live')){
+      const disabled=!hasRoom();
+      sheet.querySelector('[data-do=capture]').disabled=disabled;
+      $('#tap-capture').disabled=disabled;
+    }
     sheet.classList.toggle('has-batch',!!last);
     const links=$('#scan-links');
     if(links) links.hidden=!!last;
