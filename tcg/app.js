@@ -16,6 +16,17 @@ const check=(on)=>on?icon('Check',19):'';
 const spotlight=Object.keys(catalog.spotlight);
 const featuredSets=['sv03.5','swsh7','sv08.5','sv08','me01','sv10'];
 const sortOptions={recent:'Recently added',price:'Highest price',value:'Highest total value',name:'Name A–Z',number:'Card number',quantity:'Most copies'};
+const searchOrders={match:'Best match',newest:'Newest to oldest',oldest:'Oldest to newest',set:'Set A–Z',language:'Language',rarity:'Rarity · High to low'};
+function searchSortInfo(c,order){
+  const info=order==='rarity'?c.rarity||'Rarity unavailable':
+    order==='newest'||order==='oldest'?setDate(c.set):'';
+  return info?'<small class="sort-info">'+esc(info)+'</small>':'';
+}
+function searchOrderControl(order='match',id='search-order'){
+  return `<label class="chip search-order">${icon('ArrowUpDown',16)}<span>${searchOrders[order]}</span>${icon('ChevronDown',14)}
+    <select id="${id}" aria-label="Sort card results">${Object.entries(searchOrders).map(([key,name])=>
+      `<option value="${key}" ${order===key?'selected':''}>${name}</option>`).join('')}</select></label>`;
+}
 // The legacy key is read only during a user-approved import.
 let storeKey;
 const seedPrices=Object.fromEntries(spotlight.map(id=>[id,quote(catalog.spotlight[id])]));
@@ -156,7 +167,7 @@ function number(c) {
 const priceFor=id=>byID.get(id)?.language?byID.get(id).snapshot:state.prices[id]||seedPrices[id]||byID.get(id)?.snapshot||Prints.join(id);
 const quoteFor=(id,key)=>priceFor(id)?.variants[key||preferred(priceFor(id))];
 const owned=id=>state.entries.reduce((n,e)=>n+(e.id===id?e.qty:0),0);
-function tile(c,e,showHeart=false,missing) {
+function tile(c,e,showHeart=false,missing,results=false) {
   const held=state.entries.filter(entry=>entry.id===c.id);
   const selected=e?.variant||(held.length===1?held[0].variant:'');
   const p=quoteFor(c.id,selected);
@@ -171,16 +182,17 @@ function tile(c,e,showHeart=false,missing) {
       <span class="cardinfo"><strong>${esc(c.name)}</strong>
       ${!e&&route.page!=='set'?'<small>'+esc(c.set.name)+'</small>':''}
       <small class="print-ref">${displayCode(c.set)?esc(displayCode(c.set))+' ':''}${esc(number(c))}</small>
+      ${results?searchSortInfo(c,route.order):''}
       ${missing?missing.map(([,v])=>'<small class="missing-print">'+esc(v.title)+'</small>').join(''):''}
       ${route.q&&c.illustrator?'<small class="artist-credit">'+esc(c.illustrator)+'</small>':''}
       ${e?front?`<small>${count(held.length,'entry','entries')} · ${copyCount(qty)}</small>`:`<small>${esc(variant)}</small><small>${esc(e.condition)}</small>`:''}
       ${front?`<b class="unit">${held.every(v=>quoteFor(v.id,v.variant)?.market!=null)?money(totals(held,state.prices).value)+' total':'—'}</b>`:p?.ask!=null?'<b class="unit">Ask '+money(p.ask)+'</b>':p?.market!=null||e||showHeart?`<b class="unit" data-price="${esc(c.id)}" data-key="${esc(selected)}">${money(p?.market)}</b>`:''}</span>
       ${e&&!front&&e.qty>1?`<span class="subtotal">${money(p?.market==null?null:p.market*e.qty)}<small>${copyCount(e.qty)}</small></span>`:''}
-    </button>${control}${showHeart?heart(c.id,'tileheart'):''}
+    </button>${control}${showHeart?heart(c.id,'tileheart'):''}${results?MyBinders.addButton(c):''}
     </article>`;
 }
-function grid(cards,kind='',hearts=false,missing) {
-  return `<div class="grid ${kind}">${cards.map(c=>tile(c,null,hearts,missing?.get(c.id))).join('')}</div>`;
+function grid(cards,kind='',hearts=false,missing,results=false) {
+  return `<div class="grid ${kind}${results?' search-grid':''}">${cards.map(c=>tile(c,null,hearts,missing?.get(c.id),results)).join('')}</div>`;
 }
 function setRow(s,unique) {
   const n=s.cards.filter(c=>unique.has(c.id)).length;
@@ -259,6 +271,7 @@ function render() {
 }
 function renderContents(){
   const p=route.page, q=(route.q||'').trim(), noResults=empty('No matches',route.artist?'Try part of the illustrator’s name.':'Try another name or card number.','Search');
+  const searching=!!q||p==='search'&&route.language&&route.language!=='en';
   let body='';
   if(route.artist&&!q){
     const artists=route.language?Stack.illustrators.map(a=>({name:a.name,cards:a.cards.filter(c=>(c.language||'en')===route.language)})).filter(a=>a.cards.length):Stack.illustrators;
@@ -279,7 +292,7 @@ function renderContents(){
     </label><label class="chip">${esc(SetReader.languages[selected]||'All languages')}${icon('ChevronDown',15)}
       <select id="set-language" aria-label="Set language"><option value="">All languages</option>${languageOptions(selected)}</select>
     </label><small>${cards.length?count(cards.length,'card'):count(results.length,'set')}</small></div>`;
-    if(!results.length)body+=cards.length?cardResults(cards):noResults;
+    if(!results.length)body+=cards.length?`<div class="row controls">${searchOrderControl(route.order)}${layoutButton()}</div>`+cardResults(cards,false,null,true):noResults;
     for (const era of Binder.eras) {
       const subset=results.filter(s=>Binder.era(s)===era);
       if(subset.length)body+=section(esc(era))+setList(subset);
@@ -311,16 +324,18 @@ function renderContents(){
       const total=cards.reduce((n,c)=>n+missing.get(c.id).length,0);
       body+=`<div class="row controls"><small>${count(total,'variant')} missing</small>
         ${total?'<button class="link" data-do="missing-export">Export CSV</button>':''}${layoutButton()}</div>`;
+      if(q&&total)body+='<div class="row controls">'+searchOrderControl(route.order)+'</div>';
     }
-    else body+=`<div class="row controls"><small>${count(cards.length,'card')} </small>${layoutButton()}</div>`;
+    else body+=`<div class="row controls"><small>${count(cards.length,'card')}</small>${searching&&cards.length?searchOrderControl(route.order):''}${layoutButton()}</div>`;
     if (!cards.length) body+=missing&&!q?empty('Checklist complete','No catalog variants left to collect.','Check'):p==='results'&&!q?'':noResults;
-    else body+=cardResults(cards,p==='wishlist'||p==='spotlight'||p==='search'&&!q,missing);
+    else body+=cardResults(cards,p==='wishlist'||p==='spotlight'||p==='search'&&!q,missing,searching);
   }
   $('#contents').innerHTML=body||noResults;
 }
-function cardResults(cards,hearts=false,missing){
+function cardResults(cards,hearts=false,missing,searching=false){
   const limit=route.limit||48;
-  return grid(cards.slice(0,limit),rows?'rows':'',hearts,missing)+
+  if(searching)cards=Stack.sortResults(cards,route.order);
+  return grid(cards.slice(0,limit),rows?'rows':'',hearts,missing,searching)+
     (cards.length>limit?'<button class="secondary more" data-do="more">Show more cards</button>':'');
 }
 function layoutButton(){
@@ -503,6 +518,7 @@ function showDetail() {
       <button class="link setlink" data-do="set" data-id="${c.set.id}">${esc(c.set.name)} · ${number(c)} ${icon('ChevronRight',15)}</button>${setMeta(c.set)}
       ${c.illustrator?`<button class="link artist-link" data-do="artist" data-id="${esc(c.illustrator)}"><span>Illustrated by ${esc(c.illustrator)}</span>${icon('ChevronRight',15)}</button>`:''}
       <div id="book-location"></div>
+      ${!overlay.adding&&route.page!=='binders'?MyBinders.addButton(c,true):''}
       <section class="variants" aria-labelledby="variant-heading">
         <div class="variant-heading"><h3 id="variant-heading">Variants</h3><span id="entry-status" role="status"></span><small id="variant-total" aria-live="polite"></small></div>
         <div id="variant-list"></div>
@@ -1086,7 +1102,7 @@ document.addEventListener('click',event=>{
       }
       $('#query').focus();break;
     case 'artist':{
-      const open=()=>navigate({page:'search',artist:true,exactArtist:true,q:id,language:route.artist?route.language:undefined});
+      const open=()=>navigate({page:'search',artist:true,exactArtist:true,q:id,language:route.artist?route.language:undefined,order:route.order});
       if(sheet.open)leaveEntry(open);else open();
       break;
     }
@@ -1148,6 +1164,7 @@ document.addEventListener('change',event=>{
   const el=event.target;
   if(el.matches('[data-condition]')&&overlay)return setCondition(el.dataset.condition,el.value);
   switch(el.id) {
+    case 'search-order':route.order=el.value;route.limit=48;renderContents();break;
     case 'card-language':route.language=el.value;route.limit=48;render();break;
     case 'set-language':route.language=el.value;route.limit=48;renderContents();break;
     case 'era':route.era=el.value;renderContents();break;

@@ -124,6 +124,23 @@ small{display:block}
 .artist-list svg,.artist-link svg{color:var(--primary);flex:none}
 .detail-body .artist-link{min-height:40px;font-size:14px;margin-top:3px}
 .cardinfo small.artist-credit{color:var(--primary);white-space:normal;overflow-wrap:anywhere}
+.search-order{min-width:0}
+.search-order svg{flex:none}
+.search-order:focus-within{outline:2px solid var(--primary)}
+.controls:has(.search-order)>small{flex:none}
+.search-grid .tile{display:flex;flex-direction:column;gap:9px}
+.search-grid .sort-info,.pick-results .sort-info{color:#92dccc;white-space:normal}
+.add-binder{width:100%;min-height:39px;border-radius:11px;background:var(--soft);color:var(--primary);font-size:clamp(11px,3vw,13px);gap:5px;letter-spacing:-.02em;margin-top:auto}
+.add-binder.in-book{color:var(--success);background:#12352f}
+.detail-body .add-binder{font-size:15px;min-height:44px;margin:10px 0 4px}
+.rows.search-grid .tile{flex-direction:row;align-items:center}
+.rows.search-grid .card{min-width:0;gap:10px}
+.rows.search-grid .add-binder{width:104px;flex:none;margin:0}
+@media(max-width:390px){
+  .search-grid:not(.rows) .add-binder svg{display:none}
+  .rows.search-grid .add-binder{width:86px}
+  .rows.search-grid .add-binder svg{display:none}
+}
 .subgroup{font-size:15px;display:flex;width:100%;justify-content:flex-start;gap:4px;color:var(--primary);margin:10px 0 12px}
 .subgroup small{margin-left:auto}
 .grid+.subgroup{margin-top:24px}
@@ -701,6 +718,13 @@ input::placeholder{color:#939fb9}
 .pocket-detail{padding:0 0 18px;border:0;gap:18px}
 .pocket-detail .art{width:32%;flex:none}
 .pocket-detail small{margin:5px 0 10px}
+.add-summary{gap:14px;line-height:1.32}
+.add-summary .art{width:68px}
+.add-summary strong{font-size:18px}
+#add-new{min-height:40px;font-size:14px}
+.add-target{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+#add-form .note{line-height:1.45}
+.pick-tools .search-order{width:max-content;max-width:100%;margin-top:8px}
 .book-picker[open]{height:min(86dvh,760px);display:flex;flex-direction:column;overflow:hidden}
 .book-picker .bar,.pick-tools{flex:none}
 .pick-tools{padding-bottom:12px;border-bottom:1px solid var(--line)}
@@ -797,7 +821,7 @@ input::placeholder{color:#939fb9}
 .book-picks.colors span{font-size:12px;display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px}
 .colors span:before,.theme-dot{content:"";width:14px;height:14px;display:inline-block;border-radius:50%;background:linear-gradient(135deg,var(--accent) 50%,var(--cover) 51%);box-shadow:inset 0 0 0 1px #ffffff55;flex:none}
 .theme-dot{margin-right:7px}
-#book-form select,#move-form select{display:block;width:100%;min-width:0;max-width:100%;text-overflow:ellipsis;margin:7px 0 12px;padding:10px;border:1px solid #455676;border-radius:12px;background:var(--soft);font-size:16px}
+#book-form select,#move-form select,#add-form select{display:block;width:100%;min-width:0;max-width:100%;text-overflow:ellipsis;margin:7px 0 12px;padding:10px;border:1px solid #455676;border-radius:12px;background:var(--soft);font-size:16px}
 .binder-page[data-theme]{grid-template-columns:repeat(var(--cols),minmax(0,1fr));border-color:var(--accent);
   background:linear-gradient(90deg,var(--cover),var(--spine) 12px,#0c111d 15px,transparent 18px),linear-gradient(145deg,var(--cover),var(--spine) 64%,var(--cover));
   box-shadow:inset 0 1px 0 #ffffff36,0 3px 0 -1px var(--cover),0 6px 0 -2px var(--spine),0 12px 20px #04091675}

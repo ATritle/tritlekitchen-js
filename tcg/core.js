@@ -221,6 +221,48 @@ globalThis.Stack = (() => {
     return results.length||query.length<3?results:mixLanguages(artistSearch(input,cards));
   }
 
+  function registerSearchMeta(labels,packed){
+    for(const [id,[date,values,numbers]] of Object.entries(packed)){
+      const set=bySet.get(id);
+      if(!set)continue;
+      set.releaseDate ||= date;
+      if(set.cards.length!==values.length)continue;
+      const guard=numbers?.split('|');
+      set.cards.forEach((c,i)=>{
+        if(guard?guard[i]!==c.num:Number(c.num)!==i+1)return;
+        const entry=labels[values.charCodeAt(i)-48];
+        if(entry)[c.rarity,c.rarityRank]=entry;
+      });
+    }
+  }
+  const compare=new Intl.Collator('en',{numeric:true,sensitivity:'base'}).compare;
+  const languageRank={en:0,ja:1,'zh-cn':2,'zh-tw':3};
+  function sortResults(cards,order){
+    if(!order||order==='match')return cards;
+    // Compare the printed set names without the regional language prefix.
+    const setName=s=>s.language?s.name.slice(s.name.indexOf(' · ')+3):s.name;
+    const bySetNumber=(a,b)=>a.set===b.set?compare(a.num,b.num)||compare(a.id,b.id):
+      compare(setName(a.set),setName(b.set))||compare(a.set.id,b.set.id);
+    function newest(a,b){
+      const x=a.set.releaseDate,y=b.set.releaseDate;
+      if(!x||!y)return Number(!x)-Number(!y);
+      return x===y?0:(x>y?-1:1)*(order==='oldest'?-1:1);
+    }
+    return cards.slice().sort((a,b)=>{
+      if(order==='set')return bySetNumber(a,b);
+      if(order==='language'){
+        const group=languageRank[a.language||'en']-languageRank[b.language||'en'];
+        if(group)return group;
+      }
+      if(order==='rarity'){
+        const rank=(a.rarityRank??Infinity)-(b.rarityRank??Infinity);
+        if(rank)return rank;
+        if(a.rarity!==b.rarity)return compare(a.rarity||'',b.rarity||'');
+      }
+      return newest(a,b)||bySetNumber(a,b);
+    });
+  }
+
   // Allow one OCR substitution/insertion/deletion in a reasonably long name.
   function near(a,b) {
     if (a.length<5 || Math.abs(a.length-b.length)>1) return false;
@@ -407,6 +449,6 @@ globalThis.Stack = (() => {
       }
     });
   }
-  return {all,sets,series,byID,bySet,search,printedCode,illustrators,artistSearch,registerSearch,mixLanguages,hasTitle,recognize,exactPrint,prioritizeSet,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted,holoOnly,finishQuote,displayImages};
+  return {all,sets,series,byID,bySet,search,printedCode,illustrators,artistSearch,registerSearch,registerSearchMeta,sortResults,mixLanguages,hasTitle,recognize,exactPrint,prioritizeSet,clean,quote,preferred,names,label,conditions,keyOf,upsert,totals,sorted,holoOnly,finishQuote,displayImages};
 })();
 
